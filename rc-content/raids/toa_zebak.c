@@ -158,7 +158,7 @@ static void add_pool(RcWorld *world, ZebakState *s, int x, int y) {
         p->y = (int8_t)y;
         p->loc = LOC_POOL_FIRST + raid_rand(world, LOC_POOL_COUNT);
         p->rotation = (int8_t)raid_rand(world, 4);
-        p->live = raid_add_loc(world, p->loc, 22, p->rotation, wx(x), wy(y), 0, NULL);
+        p->live = raid_add_loc(world, p->loc, 10, p->rotation, wx(x), wy(y), 0, NULL);
         return;
     }
 }

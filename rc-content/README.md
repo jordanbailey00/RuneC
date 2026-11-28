@@ -389,6 +389,7 @@ room. Solo only, at one raid level: 150.
 | `toa_raid.c` | the way in, the Nexus doors, starts and completions, the boss crystals and Osmumten, scaling, invocation rules, wipes and leaving |
 | `toa_crondis.c` | Path of Crondis: the palm and water, spear traps, orbs and beams, crocodiles |
 | `toa_zebak.c` | Zebak: split shots, lobs, jugs and pools, waves, boulders and the roar, the enrage |
+| `toa_apmeken.c` | Path of Apmeken: eight baboon waves, venom, Apmeken's Sight (vents and roof supports) |
 
 ### How it is built
 
@@ -506,6 +507,38 @@ From rsprox-analysis/toa/zebak.md (8 kills), invocations.md and damage.md:
   magic (no preset invocation needs them), the water crocodiles (scenery),
   the rock fall and roar dust graphics, the split shot's two-part flight
   (drawn as one projectile).
+
+### Path of Apmeken
+
+From rsprox-analysis/toa/apmeken.md (41 visits), with the wiki's rules
+where nothing was recorded (ENCOUNTERS.md section 8). Solo:
+
+- **Waves**: the recorded eight-wave table with two of each pair; R is a
+  shaman, volatile or cursed, evenly; each baboon from its own random hole of
+  the six. Wave 1 on S + 16, each next on the first tick at least 4 after
+  the last that the room is down to 2 wave baboons (3 before wave 8).
+  Complete when wave 8's last baboon (thralls too) is gone: the far barrier
+  opens, venom goes.
+- **Baboons**: the recorded hitpoints (flat; the thrall 2 x the raid factor),
+  the wiki's maxima (5 small, 7 large) times the damage factor, a tile a
+  tick, attacks every 4 (shaman 8) from their reach (1, 5, 5, 7), ranged and
+  magic ones 2 after spawning. Each defends +1000 against all but its
+  counter (-64), so the counter is the one that lands. The shaman summons a
+  thrall within 3 tiles while it has fewer than 4. A volatile beside the
+  raider goes off 4 later: the 3x3 is hit for (hitpoints left + 4) x the
+  damage factor (estimate) and kills every baboon in it. The cursed one
+  wanders and leaves venom where it stood a tick ago, for 30 ticks.
+- **Venom**: a raider in a pool takes 6 rising to 16 the tick after, every
+  tick they stay; "You have been poisoned by venom!" on the first.
+- **Apmeken's Sight** on S + 2. The first fault on S + 30, each next 50
+  after the last less 2 for every two waves out: fumes (pour a neutralising
+  potion on a vent; potions from the crates) or the roof (a hammer on a
+  support; hammers from the crates). Not answered within 20 ticks: the
+  recorded line and 20 damage (recorded at Entry solo); a wrong fix sets
+  that fault off on its own. Corruption is party only.
+- **Not built**: the counter style always landing its max hit (the defence
+  bonuses make it the only one that lands), the shaman's and thrall's
+  prayer drains, the fault markers and gas and rubble graphics.
 
 ### Not implemented yet
 

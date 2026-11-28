@@ -137,6 +137,7 @@ const ToaRoomOps *toa_room_ops(int room) {
     switch (room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
     case TOA_ZEBAK: return &toa_zebak_ops;
+    case TOA_APMEKEN: return &toa_apmeken_ops;
     default: return NULL;
     }
 }
@@ -911,5 +912,6 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
     ok &= raid_register_npc(world, NPC_OSMUMTEN_VAULT, 2, osmumten_leave);
     ok &= toa_crondis_register(world);
     ok &= toa_zebak_register(world);
+    ok &= toa_apmeken_register(world);
     return ok;
 }

@@ -101,7 +101,7 @@ typedef struct {
     uint8_t npc_count;
     // Room-specific state: each room module casts this to its own struct
     // (TOA_STATE_FITS checks the size).
-    _Alignas(8) uint8_t state[2048];
+    _Alignas(8) uint8_t state[4096];
 } ToaRoom;
 
 #define TOA_ROOM_STATE(type, room) ((type *)(room)->state)
@@ -216,8 +216,9 @@ void toa_hit_player(struct RcWorld *world, ToaRaid *raid, int damage);
 void toa_format_duration(char *dst, int cap, RcTick ticks);
 
 // Room modules.
-extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops;
+extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops, toa_apmeken_ops;
 int toa_crondis_register(struct RcWorld *world);
 int toa_zebak_register(struct RcWorld *world);
+int toa_apmeken_register(struct RcWorld *world);
 
 #endif
