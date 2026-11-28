@@ -392,6 +392,7 @@ room. Solo only, at one raid level: 150.
 | `toa_apmeken.c` | Path of Apmeken: eight baboon waves, venom, Apmeken's Sight (vents and roof supports) |
 | `toa_scabaras.c` | Path of Scabaras: the four pad puzzles (lights-out, addition, simon-says, obelisks) and the memory game, scarabs, the obelisk pad's rock falls, the crawl hole and stepping stone |
 | `toa_het.c` | Path of Het: the beam and mirrors, Het's Seal and its weakened windows, mining, orbs of darkness, the pickaxe statues |
+| `toa_akkha.c` | Akkha: his styles and specials, shadows with their quadrants and the hourglass slam, the final stand |
 | `toa_kephri.c` | Kephri: her cast clock (radials, dung strikes, eggs), three shields and two stuns with swarms, bomber scarabs and guardians, her body and death |
 | `toa_baba.c` | Ba-Ba: her run and attack cycle, rocks and rubble, the shockwave and stomp, the throw and its shields, the two digs and their boulder lanes, baboons and sarcophagi, Jungle Japes |
 
@@ -745,6 +746,48 @@ portable mirrors. Solo:
 - **Not built**: the maze and its rising, the rock fall, dirty mirrors and
   cleaning (party), Deposit-pickaxe and stored pickaxes, the beam and orb
   graphics, the mining animation, the "Perfect Het" line.
+
+### Akkha
+
+From rsprox-analysis/toa/akkha.md (8 kills) and the wiki (ENCOUNTERS.md
+section 7). The arena is the octagon x 23-42, z 22-41 of 57_84 plane 1,
+quartered between x 32 | 33 and z 31 | 32 (north-west burn, north-east
+darkness, south-east lightning, south-west freeze). He waits on (25, 31),
+690 at raid level 150, and takes melee on the crystal. Solo:
+
+- **Swings**: every 6 from S + 6, seven in a style; the special in the
+  eighth slot as he takes the next (melee, ranged, magic). Melee lands the
+  tick after and needs him beside the raider; ranged and magic land 3 after.
+  30 max scaled (estimate); protection prayers are partial (wiki: a quarter
+  of melee and about a sixth of ranged and magic get through). He walks to
+  the raider's side in every style.
+- **Specials** (solo, by turns from trailing orbs): **trailing orbs** from
+  C + 2 to C + 22, an orb of the raider's quadrant on the tile they left each
+  tick they move, 7 ticks each, bursting on a raider who steps back on one.
+  **Memory Blast**: "Sections of the room start to glow...", gone on C + 4,
+  four quadrants glow 2 apart, each beside the last; 2 after the last glow
+  and every 4 every quadrant but the glowed one bursts (the hit the tick
+  after); 2 after the last burst he is back on (31-32, 30-31). Heavy hits
+  are 30 scaled (estimate).
+- **Shadows**: at 80, 60, 40 and 20 % his hits stop on the line; the tick
+  after "Shadows appear throughout the room!" (then "...are restored!"):
+  four on (26, 36), (37, 36), (37, 25), (26, 25), dead ones back, living
+  ones healed. One can die each time, in a quadrant no shadow has died in;
+  he takes nothing ("Akkha is currently immune to your attacks, but his
+  shadows are still disrupted.") until it has and his middle stands in its
+  quadrant. The hourglass gains a step a tick, loses one for every attack
+  on him; at 50 the living shadows slam and their quadrants flood the tick
+  after (30 scaled, estimate), then it holds 4 and starts from 1.
+- **Final stand**: at 0 "Akkha makes his final stand!", the shadows die; 2
+  later 20 % back; 5 later on a random corner, shadows on the other three.
+  He prays magic and missiles (melee only) and trades corners with a shadow
+  after 3 hits. Unstable orbs every 3, 5-8 a wave crossing straight in from
+  outside the floor (the recorded 56 tiles are not here: estimates), 25 at
+  most, Protect from Magic a quarter off before the cap.
+- **Death**: 2 later the room completes and Osmumten comes.
+- **Not built**: the quadrant riders (burn, darkness, lightning, ice), the
+  hourglass corners and bars, tints, the floods' graphics, Detonate and
+  Double Trouble (party, not in the preset), his ashes and book.
 
 ### Not implemented yet
 
