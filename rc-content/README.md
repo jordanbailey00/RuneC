@@ -391,6 +391,7 @@ room. Solo only, at one raid level: 150.
 | `toa_zebak.c` | Zebak: split shots, lobs, jugs and pools, waves, boulders and the roar, the enrage |
 | `toa_apmeken.c` | Path of Apmeken: eight baboon waves, venom, Apmeken's Sight (vents and roof supports) |
 | `toa_scabaras.c` | Path of Scabaras: the four pad puzzles (lights-out, addition, simon-says, obelisks) and the memory game, scarabs, the obelisk pad's rock falls, the crawl hole and stepping stone |
+| `toa_het.c` | Path of Het: the beam and mirrors, Het's Seal and its weakened windows, mining, orbs of darkness, the pickaxe statues |
 | `toa_kephri.c` | Kephri: her cast clock (radials, dung strikes, eggs), three shields and two stuns with swarms, bomber scarabs and guardians, her body and death |
 | `toa_baba.c` | Ba-Ba: her run and attack cycle, rocks and rubble, the shockwave and stomp, the throw and its shields, the two digs and their boulder lanes, baboons and sarcophagi, Jungle Japes |
 
@@ -703,6 +704,47 @@ never moves. 260 shield and 140 body at raid level 150. Solo:
   when a throw has nowhere to go, the arcane's recorded six posts (the
   wiki's four are used), her facing, Blowing Mud, More Overlords and Medic!
   (not in the preset).
+
+### Path of Het
+
+From rsprox-analysis/toa/het.md (8 visits, one solo) and the wiki
+(ENCOUNTERS.md section 6). The room is the octagon x 15-41, z 22-42 of 57_82;
+the raider comes in from the east. Built on arrival: the caster statue
+(45486) on (28, 31), the shielded statue (45485) on (34, 31), Het's Seal
+(11706, 130 hitpoints solo, unscaled) on its pedestal (31, 31), and three
+portable mirrors. Solo:
+
+- **The maze is not built.** The recorded room raises its walls from three
+  templates with breakable-wall sets that no source here records, so the
+  three portable mirrors start on open floor (39, 27), (39, 37) and (37, 32)
+  (estimates) and there are no walls or fixed mirrors.
+- **The cycle**: the rise on the crossing; the beam 10 later and every 9.
+  It leaves west from (27, 32) and goes tile by tile, turned by mirrors and
+  stopped by a mirror's back, a wall, the seal, the caster or the room's
+  edge. Mirrors are corner reflectors by rotation (0 faces north-west, 1
+  north-east, 2 south-east, 3 south-west; an estimate). A raider in the beam
+  is hit (5 scaled, estimate). Reaching the shielded statue: "The statue has
+  been struck! The seal weakens!", "The room begins to shake violently!",
+  the seal weakened (11707) for 24 ticks and held mirrors broken. The reseal
+  brings the next rise 2 later.
+- **Mirrors**: Pick-up (into the inventory as 27296), Rotate-clockwise and
+  -anticlockwise, Push (a tile away from the raider); Place puts a held one
+  on the tile in front of the raider (the way they last stepped), facing 0.
+- **The seal**: Destroy with a pickaxe. Protected: "A strange force is
+  protecting the seal from damage. It must be weakened somehow."; weakened:
+  "You swing your pick at the seal.", a swing every 3 from 2 after, the hit
+  the tick after, until the raider moves or the seal closes. Damage is Mod
+  Ash's rule (base 8 / 15 / 17 for visible Mining < 85 / < 100 / 100+, +2
+  dragon or better, -3 below rune, +0-2). At 0 the broken seal (45489)
+  stays and the room completes the tick after; the west barrier opens.
+- **Pickaxe statues**: Take-pickaxe gives a bronze pickaxe when the raider
+  has none (nothing stored, wiki). The statue is a multiloc on varbit 14440.
+- **Orbs of darkness**: two every 7 from 11 after the rise, from edge tiles,
+  a tile a tick straight in for 1-12 ticks until a wall, a mirror or the
+  raider (10 scaled, estimate).
+- **Not built**: the maze and its rising, the rock fall, dirty mirrors and
+  cleaning (party), Deposit-pickaxe and stored pickaxes, the beam and orb
+  graphics, the mining animation, the "Perfect Het" line.
 
 ### Not implemented yet
 
