@@ -140,7 +140,8 @@ typedef struct {
     void (*npc_died)(struct RcWorld *world, ToaRaid *raid, ToaRoom *room,
                      RcNpc *npc, int role);
     void (*npc_hit)(struct RcWorld *world, ToaRaid *raid, ToaRoom *room,
-                    RcNpc *npc, int role, int damage);
+                    RcNpc *npc, int role, const RcPendingHit *hit,
+                    int damage);
     void (*hit_player)(struct RcWorld *world, ToaRaid *raid, ToaRoom *room,
                        RcNpc *npc, int role, const RcPendingHit *hit,
                        int damage);
@@ -195,6 +196,9 @@ int toa_hitpoints(const ToaRaid *raid, int room, int base);
 // accuracy and damage to its cache stats.
 RcNpc *toa_spawn(struct RcWorld *world, ToaRaid *raid, int room, int npc_id,
                  int x, int y, int role, bool scripted, bool scaled);
+// After a form change: the raid's levels and damage on the new form, its
+// hitpoints kept.
+void toa_rescale_form(struct RcWorld *world, ToaRaid *raid, int room, RcNpc *npc);
 RcNpc *toa_room_npc(struct RcWorld *world, ToaRoom *room, int role);
 int toa_room_npc_role(const ToaRoom *room, RcNpcId uid);
 void toa_remove_room_npcs(struct RcWorld *world, ToaRoom *room);
@@ -216,7 +220,8 @@ void toa_hit_player(struct RcWorld *world, ToaRaid *raid, int damage);
 void toa_format_duration(char *dst, int cap, RcTick ticks);
 
 // Room modules.
-extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops, toa_apmeken_ops;
+extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops, toa_apmeken_ops,
+    toa_baba_ops;
 int toa_crondis_register(struct RcWorld *world);
 int toa_zebak_register(struct RcWorld *world);
 int toa_apmeken_register(struct RcWorld *world);

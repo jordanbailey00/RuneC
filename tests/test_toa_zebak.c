@@ -47,7 +47,7 @@ static int form_of(const RcNpc *npc) {
 
 static int count_npcs(int npc_id) {
     int n = 0;
-    for (int i = 0; i < RC_MAX_NPCS; i++) {
+    for (int i = 0; i < g_w->npc_count; i++) {
         const RcNpc *npc = &g_w->npcs[i];
         if (npc->active && !npc->is_dead && form_of(npc) == npc_id) n++;
     }
@@ -125,7 +125,7 @@ static void test_fight(void) {
     for (int i = 0; i < 20 && count_npcs(11738) == 0; i++) tick(1);
     assert(count_npcs(11738) >= 18);
     RcNpc *wave = NULL;
-    for (int i = 0; i < RC_MAX_NPCS && !wave; i++)
+    for (int i = 0; i < g_w->npc_count && !wave; i++)
         if (g_w->npcs[i].active && form_of(&g_w->npcs[i]) == 11738) wave = &g_w->npcs[i];
     assert(wave);
     // Stand two rows ahead of a wave tile.
@@ -138,7 +138,7 @@ static void test_fight(void) {
 
     // Push a jug: it rolls away from the raider.
     RcNpc *jug = NULL;
-    for (int i = 0; i < RC_MAX_NPCS && !jug; i++)
+    for (int i = 0; i < g_w->npc_count && !jug; i++)
         if (g_w->npcs[i].active && form_of(&g_w->npcs[i]) == 11735) jug = &g_w->npcs[i];
     if (jug) {
         int jx = jug->x;

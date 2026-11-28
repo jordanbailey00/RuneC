@@ -390,6 +390,7 @@ room. Solo only, at one raid level: 150.
 | `toa_crondis.c` | Path of Crondis: the palm and water, spear traps, orbs and beams, crocodiles |
 | `toa_zebak.c` | Zebak: split shots, lobs, jugs and pools, waves, boulders and the roar, the enrage |
 | `toa_apmeken.c` | Path of Apmeken: eight baboon waves, venom, Apmeken's Sight (vents and roof supports) |
+| `toa_baba.c` | Ba-Ba: her run and attack cycle, rocks and rubble, the shockwave and stomp, the throw and its shields, the two digs and their boulder lanes, baboons and sarcophagi, Jungle Japes |
 
 ### How it is built
 
@@ -539,6 +540,66 @@ where nothing was recorded (ENCOUNTERS.md section 8). Solo:
 - **Not built**: the counter style always landing its max hit (the defence
   bonuses make it the only one that lands), the shaman's and thrall's
   prayer drains, the fault markers and gas and rubble graphics.
+
+### Ba-Ba
+
+From rsprox-analysis/toa/baba.md (41 kills), with the wiki's rules and
+Near-Reality's server (NR) where nothing was recorded (ENCOUNTERS.md
+section 9). The arena floor is x 22-42, y 25-39 of 59_84; she comes home
+on (39, 30), 660 hitpoints at raid level 150, and the raider lands on
+(24, 32). Solo:
+
+- **Her fight**: she moves on S + 6 and runs, two tiles a tick, to a side
+  of her 5x5; rubble blocks her. Her turns every 6, after a first swing:
+  the rocks, the shockwave, a swing, the throw, a swing, and again. A swing
+  or the shockwave waits for the raider to be beside her. Her swing (24
+  max, wiki) is blocked whole by Protect from Melee.
+- **Rocks and rubble**: a rock on the raider's tile and two rubble 3x3s on
+  open floor, landing 6 later (4 from path level 2). The rock hits (10 base,
+  estimate); a raider under landing rubble is moved a tile out, unhurt.
+  Rubble has 10 hitpoints, turns to its half form at half, and stands on
+  `invisible_type8_blocking_size3` (42838).
+- **Shockwave**: on the raider's tile beside her, the 3x3 and the four tiles
+  2 out, slamming 4 later (20 base, estimate, 10 % less a tile out, NR). The
+  stomp: a raider under her 2 ticks brings the larger one (5x5 and the four
+  tiles 3 out) on her middle, 2 later.
+- **Throw**: "Ba-Ba throws a large boulder at you.", landing 7 later (6 in
+  her last form) wherever the raider stands: whole in the open (22 base,
+  estimate fitted to the Expert recordings), an eighth beside a rubble's
+  side (the rubble takes 20), half beside a closed sarcophagus or a baboon.
+- **Digs** at 66 % and 33 %: the rubble breaks on the crossing; 2 later she
+  leaps home, 2 after that the digging form and the scream ("Ba-Ba screams
+  and knocks you back!") throw the raider to x 22 on their row, held 6.
+  Seven volleys from 4 after the leap, every 6 (Boulderdash): five 3x3
+  boulders on the lanes y 25, 28, 31, 34 and 37 at x 37, one of them weak
+  (25 hitpoints, always hit for the max; its lane first one of the middle
+  three, then at most two lanes from the last). Each rolls a tile west a
+  tick and is gone at x 22. One reaching the raider (its front two
+  columns) knocks them 6 tiles west (RSProx 4292; NR's 5 with Boulderdash is
+  unrecorded), holds them 2 and hits them the tick after (14 scaled, NR); it
+  kills baboons and breaks rubble in its way. She comes up 46 after the leap,
+  or on a melee hit; after the second dig in her coffin form (11779, its own
+  levels scaled).
+- **Baboons and sarcophagi**: from 75 % (NR), two baboons beside her every
+  197-250 ticks, always hit for their max (wiki). Each throws every 3 from
+  4-5 after it comes (8 base, estimate). After three throws the summon's
+  baboon nearest a closed sarcophagus walks to it and whacks it every 4; it
+  opens 2 after the third, and the baboon goes on to the next (not replaced
+  if it dies). An open one fires 2-3 skulls every 3, from 5 after it opens,
+  at random tiles of the 5x4 floor in front (NR's box), landing 3 later (8
+  base, estimate).
+- **Jungle Japes**: a dying baboon leaves two peels (floor decorations), on
+  its tile and the one north. Stepped on at T, the peel goes at T + 1 and
+  the raider slips at T + 2: "You slip and fall on a banana skin!", 10
+  scaled and a 5-tick stun (NR).
+- **The end**: her death animation; 4 later she is gone, the room completes
+  with her rubble, boulders, baboons, peels and skulls cleared and the
+  sarcophagi closed, and Osmumten comes.
+- **Not built**: the rock, shadow, skull and impact graphics on tiles (the
+  viewer draws no tile spotanims yet), the player's knockback, knockdown and
+  slip animations (content cannot play player animations), "Ouch!", rocks
+  following a broken shield (wiki), the sarcophagus NPCs' bars, and Mind the
+  Gap, Shaking Things Up and Gotta Have Faith (not in the preset).
 
 ### Not implemented yet
 

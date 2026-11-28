@@ -48,7 +48,7 @@ static int form_of(const RcNpc *npc) {
 // Wave baboons alive (thralls are summoned, not spawned by a wave).
 static int baboons_alive(void) {
     int n = 0;
-    for (int i = 0; i < RC_MAX_NPCS; i++) {
+    for (int i = 0; i < g_w->npc_count; i++) {
         const RcNpc *npc = &g_w->npcs[i];
         int id = form_of(npc);
         if (npc->active && !npc->is_dead && id >= 11709 && id <= 11717) n++;
@@ -57,7 +57,7 @@ static int baboons_alive(void) {
 }
 
 static void kill_all_baboons(void) {
-    for (int i = 0; i < RC_MAX_NPCS; i++) {
+    for (int i = 0; i < g_w->npc_count; i++) {
         RcNpc *npc = &g_w->npcs[i];
         int id = form_of(npc);
         if (!npc->active || npc->is_dead || id < 11709 || id > 11718) continue;

@@ -138,6 +138,7 @@ const ToaRoomOps *toa_room_ops(int room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
     case TOA_ZEBAK: return &toa_zebak_ops;
     case TOA_APMEKEN: return &toa_apmeken_ops;
+    case TOA_BABA: return &toa_baba_ops;
     default: return NULL;
     }
 }
@@ -204,6 +205,32 @@ static int scaled_level(int level, int factor) {
     return v > 1 ? v : 1;
 }
 
+// The raid's levels and damage on the NPC's current form; `hitpoints` also
+// sets its scaled pool.
+static void scale_npc(RcWorld *world, ToaRaid *raid, int room, RcNpc *npc,
+                      bool hitpoints) {
+    const RcNpcDef *def = rc_npc_def_for_npc(world, npc);
+    if (!def) return;
+    RcNpcCombatOverride o;
+    memset(&o, 0, sizeof(o));
+    int raid_f = toa_raid_factor(raid);
+    for (int i = 0; i < 6; i++) {
+        if (i == 3) continue;
+        o.stats[i] = def->stats[i] > 1 ? scaled_level(def->stats[i], raid_f)
+                                       : def->stats[i];
+    }
+    if (hitpoints) {
+        o.hitpoints = toa_hitpoints(raid, room, def->hitpoints);
+        o.stats[3] = o.hitpoints;
+    }
+    o.max_hit = def->max_hit * toa_damage_factor(raid, room) / 1000;
+    rc_npc_apply_combat_override(npc, &o);
+}
+
+void toa_rescale_form(RcWorld *world, ToaRaid *raid, int room, RcNpc *npc) {
+    if (world && raid && npc) scale_npc(world, raid, room, npc, false);
+}
+
 RcNpc *toa_spawn(RcWorld *world, ToaRaid *raid, int room, int npc_id, int x,
                  int y, int role, bool scripted, bool scaled) {
     int def_idx = rc_npc_def_find(npc_id);
@@ -215,21 +242,7 @@ RcNpc *toa_spawn(RcWorld *world, ToaRaid *raid, int room, int npc_id, int x,
     RcNpc *npc = &world->npcs[r.slot];
     npc->disable_wander = true;
     npc->owner_controlled = scripted;
-    const RcNpcDef *def = rc_npc_def_for_npc(world, npc);
-    if (scaled && def) {
-        RcNpcCombatOverride o;
-        memset(&o, 0, sizeof(o));
-        int raid_f = toa_raid_factor(raid);
-        for (int i = 0; i < 6; i++) {
-            if (i == 3) continue;
-            o.stats[i] = def->stats[i] > 1 ? scaled_level(def->stats[i], raid_f)
-                                           : def->stats[i];
-        }
-        o.hitpoints = toa_hitpoints(raid, room, def->hitpoints);
-        o.stats[3] = o.hitpoints;
-        o.max_hit = def->max_hit * toa_damage_factor(raid, room) / 1000;
-        rc_npc_apply_combat_override(npc, &o);
-    }
+    if (scaled) scale_npc(world, raid, room, npc, true);
     // A slot whose NPC is gone is reused: waves and jugs come and go.
     ToaRoom *rm = &raid->rooms[room];
     ToaRoomNpc *slot = NULL;
@@ -803,7 +816,7 @@ static void on_player_hit_npc(RcWorld *world, RcNpc *npc, const RcPendingHit *hi
         return;
     }
     const ToaRoomOps *ops = toa_room_ops(room);
-    if (ops && ops->npc_hit) ops->npc_hit(world, raid, rm, npc, role, damage);
+    if (ops && ops->npc_hit) ops->npc_hit(world, raid, rm, npc, role, hit, damage);
 }
 
 static void on_npc_hit_player(RcWorld *world, const RcPendingHit *hit, int damage) {
