@@ -76,8 +76,11 @@ The Clan Chat tab holds a testing panel:
 - `CoX` takes you to the Chambers of Xeric steps. The raid is solo, with one
   fixed layout: Tightrope, Jewelled crabs, Lizardman shamans, Muttadiles,
   Tekton, then the Great Olm. There is no loot or Challenge Mode yet.
-- `ToB`, `ToA` and `Archive` only take you into those raids' maps; their
-  bosses and puzzles aren't implemented.
+- `ToA` takes you to the Tombs of Amascut lobby. The raid is solo at raid
+  level 150: the four paths and their bosses, the Wardens and the vault's
+  way out. The Path of Het has no maze yet, and there is no loot.
+- `ToB` and `Archive` only take you into those raids' maps; their bosses and
+  puzzles aren't implemented.
 
 The Varrock bank is stocked with test gear in Ranged, Mage, Melee, PvP and
 Special tabs, and a combat dummy stands nearby.

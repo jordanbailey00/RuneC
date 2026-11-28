@@ -380,8 +380,8 @@ their damage numbers read low; only their timings and tiles are used.
 
 ## 2.3 Tombs of Amascut (`raids/toa_*.c`)
 
-In progress. The raid frame is built; the rooms' mechanics come room by
-room. Solo only, at one raid level: 150.
+Every room is built: the Nexus, the four paths with their bosses, the
+Wardens and the vault's way out. Solo only, at one raid level: 150.
 
 | File | Owns |
 | --- | --- |
@@ -441,6 +441,13 @@ room. Solo only, at one raid level: 150.
 - **Bosses**: the crystal puts the raider on the recorded arena tile and
   starts the room. On completion Osmumten (11689) stands on his recorded
   tile; Proceed returns to the Nexus 3 ticks later.
+- **The Helpful Spirit** (11694) waits in the Nexus after the second and
+  the fourth path, for one Claim each: restore, balance or boost. With Need
+  Some Help? the recorded sizes (nexus.md): restore 4 nectar, 4 tears of
+  Elidinis, 1 ambrosia, 1 silk dressing, 1 blessed crystal scarab; balance 7
+  (3 nectar, 2 tears, 1 smelling salts, 1 liquid adrenaline: the mix an
+  estimate); boost 1-2 smelling salts and 1 liquid adrenaline. The Supplies
+  bag is not built: the items go to the inventory.
 - **Leaving**: every exit asks the recorded "Abandon the raid?" and ends in
   the lobby (3359, 9113).
 
@@ -857,7 +864,7 @@ phase 1's start. Solo, raid level 150:
 
 ### Not implemented yet
 
-- The Helpful Spirit's supplies, raid points and the vault's loot.
+- Raid points and the vault's loot; the Supplies bag.
 - The fades, the ToA HUD and room music; points.
 
 ## 3. Per-module conventions

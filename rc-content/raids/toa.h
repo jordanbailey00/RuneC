@@ -162,6 +162,7 @@ struct ToaRaid {
     RcTick timer_start;        // the first path chosen (0 = not yet)
     RcTick room_ticks_total;   // the challenges' durations so far
     RcTick respawn_tick;
+    uint8_t spirit_claims;     // the Helpful Spirit: bit 0 after two paths, 1 after four
     ToaRoom rooms[TOA_ROOM_COUNT];
     ToaHazard hazards[TOA_MAX_HAZARDS];
     // Delayed travel (fades): where and when.

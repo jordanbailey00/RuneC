@@ -6,7 +6,9 @@
 #include "../../rc-core/combat.h"
 #include "../../rc-core/combat_hit.h"
 #include "../../rc-core/events.h"
+#include "../../rc-core/dialogue.h"
 #include "../../rc-core/interaction.h"
+#include "../../rc-core/items.h"
 #include "../../rc-core/objects.h"
 #include "../../rc-core/skills.h"
 
@@ -470,9 +472,96 @@ static void update_nexus_doors(RcWorld *world, ToaRaid *raid) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The Helpful Spirit: after the second and the fourth path, one claim of a
+// bundle. The recorded sizes (rsprox-analysis/toa/nexus.md, 99 rolls): with
+// Need Some Help? the restore bundle is 4 nectar, 4 tears, 1 ambrosia, 1 silk
+// dressing and 1 blessed crystal scarab, the balance bundle 7 and the boost
+// bundle 1-2 smelling salts and 1 liquid adrenaline. The balance bundle's mix
+// and the plain tier's split are estimates. The Supplies bag is not built:
+// the items go to the inventory.
+
+enum {
+    NPC_HELPFUL_SPIRIT = 11694,
+    SPIRIT_X = 32, SPIRIT_Y = 41,
+    ITEM_NECTAR = 27315, ITEM_SILK = 27323, ITEM_TEARS = 27327, ITEM_SCARAB = 27335,
+    ITEM_ADRENALINE = 27339, ITEM_SALTS = 27343, ITEM_AMBROSIA = 27347,
+};
+
+static int paths_done_count(const ToaRaid *raid) {
+    return __builtin_popcount(raid->paths_done);
+}
+
+static int spirit_stage(const ToaRaid *raid) {
+    int n = paths_done_count(raid);
+    return n >= 4 ? 2 : n >= 2 ? 1 : 0;
+}
+
+static void update_spirit(RcWorld *world, ToaRaid *raid) {
+    int stage = spirit_stage(raid);
+    ToaRoom *nexus = &raid->rooms[TOA_NEXUS];
+    RcNpc *spirit = toa_room_npc(world, nexus, 1);
+    bool wanted = stage && !(raid->spirit_claims & (1u << (stage - 1)));
+    if (wanted && !spirit)
+        toa_spawn(world, raid, TOA_NEXUS, NPC_HELPFUL_SPIRIT, toa_room_x(TOA_NEXUS, SPIRIT_X),
+                  toa_room_y(TOA_NEXUS, SPIRIT_Y), 1, true, false);
+    else if (!wanted && spirit)
+        rc_npc_remove(world, spirit->uid);
+}
+
+static void give(RcWorld *world, int item, int n) {
+    for (int i = 0; i < n; i++)
+        if (rc_player_inventory_add(world, item, 1, 0).code != RC_ITEM_RESULT_OK) {
+            raid_message(world, "You don't have enough inventory space for all of the supplies.");
+            return;
+        }
+}
+
+static void spirit_choice(RcWorld *world, int option, void *ctx) {
+    (void)ctx;
+    ToaRaid *raid = toa_raid(world);
+    int stage = raid ? spirit_stage(raid) : 0;
+    if (!raid || !stage || option < 0 || option > 2) return;
+    bool help = toa_invocation(raid, TOA_INV_NEED_SOME_HELP);
+    switch (option) {
+    case 0:   // restore
+        give(world, ITEM_NECTAR, help ? 4 : 6);
+        give(world, ITEM_TEARS, help ? 4 : 5);
+        give(world, ITEM_AMBROSIA, help ? 1 : 2);
+        give(world, ITEM_SILK, 1);
+        give(world, ITEM_SCARAB, 1);
+        break;
+    case 1:   // balance
+        give(world, ITEM_NECTAR, help ? 3 : 4);
+        give(world, ITEM_TEARS, help ? 2 : 3);
+        give(world, ITEM_SALTS, 1);
+        give(world, ITEM_ADRENALINE, 1);
+        break;
+    case 2:   // boost
+        give(world, ITEM_SALTS, help ? 1 + raid_rand(world, 2) : 2);
+        give(world, ITEM_ADRENALINE, 1);
+        break;
+    }
+    raid->spirit_claims |= (uint8_t)(1u << (stage - 1));
+    update_spirit(world, raid);
+}
+
+static RcInteractionHandlerResult spirit_claim(RcWorld *world, RcPlayer *player,
+                                               const RcPendingInteraction *pending, void *ctx) {
+    (void)player; (void)pending; (void)ctx;
+    ToaRaid *raid = toa_raid(world);
+    if (!raid || !raid->in_raid) return rc_interaction_result_complete();
+    static const char *const options[] = {"Restore (nectar, tears, ambrosia, silk, scarab)",
+                                          "Balance (nectar, tears, salts, adrenaline)",
+                                          "Boost (smelling salts, liquid adrenaline)"};
+    rc_world_open_choice(world, "Which supplies will you take?", options, 3, spirit_choice, NULL);
+    return rc_interaction_result_complete();
+}
+
 static void enter_nexus(RcWorld *world, ToaRaid *raid) {
     toa_land(world, raid, TOA_NEXUS);
     update_nexus_doors(world, raid);
+    update_spirit(world, raid);
 }
 
 static void enter_raid(RcWorld *world, ToaRaid *raid) {
@@ -893,7 +982,10 @@ static void toa_tick(RcWorld *world, void *ctx) {
     if (raid->travel_tick && world->tick >= raid->travel_tick) {
         raid->travel_tick = 0;
         toa_relocate(world, raid, raid->travel_x, raid->travel_y, raid->travel_plane);
-        if (raid->travel_room == TOA_NEXUS) update_nexus_doors(world, raid);
+        if (raid->travel_room == TOA_NEXUS) {
+            update_nexus_doors(world, raid);
+            update_spirit(world, raid);
+        }
     }
     // Leaving the Tombs' squares by any other means ends the raid.
     int here = toa_room_at(p->x, p->y, p->plane);
@@ -953,6 +1045,7 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
     ok &= raid_register_object_approach(world, LOC_CRYSTAL_VAULT, 0, 3, vault_crystal);
     ok &= raid_register_npc(world, NPC_OSMUMTEN, 2, osmumten_proceed);
     ok &= raid_register_npc(world, NPC_OSMUMTEN_VAULT, 2, osmumten_leave);
+    ok &= raid_register_npc(world, NPC_HELPFUL_SPIRIT, 0, spirit_claim);
     ok &= toa_crondis_register(world);
     ok &= toa_zebak_register(world);
     ok &= toa_apmeken_register(world);
