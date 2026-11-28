@@ -393,6 +393,8 @@ room. Solo only, at one raid level: 150.
 | `toa_scabaras.c` | Path of Scabaras: the four pad puzzles (lights-out, addition, simon-says, obelisks) and the memory game, scarabs, the obelisk pad's rock falls, the crawl hole and stepping stone |
 | `toa_het.c` | Path of Het: the beam and mirrors, Het's Seal and its weakened windows, mining, orbs of darkness, the pickaxe statues |
 | `toa_akkha.c` | Akkha: his styles and specials, shadows with their quadrants and the hourglass slam, the final stand |
+| `toa_wardens.c` | The Wardens, phases 1 and 2: the obelisk's orbs and the Wardens' charge, discharges, the break, the surviving Warden's shield, kneel and core, its specials, the obelisk's skulls |
+| `toa_wardens_core.c` | The Wardens, phases 3 and 4: slams, charges with siphons, staggers and releases, phantoms, the enrage, the death and the crystal to the vault |
 | `toa_kephri.c` | Kephri: her cast clock (radials, dung strikes, eggs), three shields and two stuns with swarms, bomber scarabs and guardians, her body and death |
 | `toa_baba.c` | Ba-Ba: her run and attack cycle, rocks and rubble, the shockwave and stomp, the throw and its shields, the two digs and their boulder lanes, baboons and sarcophagi, Jungle Japes |
 
@@ -789,10 +791,73 @@ darkness, south-east lightning, south-west freeze). He waits on (25, 31),
   hourglass corners and bars, tints, the floods' graphics, Detonate and
   Double Trouble (party, not in the preset), his ashes and book.
 
+### The Wardens
+
+From rsprox-analysis/toa/wardens_p1p2.md and wardens_p3.md (18 kills), the
+wiki and NR. Phases 1 and 2 are 59_80 plane 1 (the arena x 21-43, z 22-46);
+phases 3 and 4 the next square, 61_80 plane 1 (the funnel z 37-45). One
+challenge across both: the hand-over prints nothing and the clock runs from
+phase 1's start. Solo, raid level 150:
+
+- **Phase 1**: on the crystal the statues and the obelisk (420) wake. Orbs
+  from 2 after, one a side every 2, a tile a tick down one of three troughs
+  for 8 steps into their Warden; a raider on a side's gap or first tile
+  takes 3 and that side sends nothing. Charge: 3 a tick and 6 an orb with
+  Ancient Haste (2 and 4 without) from S + 4, full at 125; a discharge rests
+  3 ticks and carries the overflow; by turns, pyramids first (3x3s on the
+  3-tile lattice from (22, 21), Elidinis' where i + j is odd; 11 scaled +
+  0-2 a tick from 6 to 10 after, NR) and the shot ("A large ball of energy
+  is shot your way...", 30 seventeen later, estimate).
+- **The break**: the obelisk at 0; 2 later the orbs go, the Warden whose gain
+  was disrupted the most falls (wiki; a tie to Tumeken, NR) and the other
+  wakes in phase 2: "As Tumeken's Warden falls, Elidinis' Warden powers up!".
+- **Phase 2**: out of its chamber 14 later, 5 tiles. Elidinis' steps only
+  while her target is more than 4 off; Tumeken's chases. Attacks from 23
+  after the wake, every 7 (Tumeken 8): melee beside, else magic or ranged by
+  a coin flip landing 5 later (20 scaled, a tenth through the prayer). After
+  4 attacks a special: Entomb at or below 55 % ("You've been entombed in
+  stone!", held 6), else the Divine Projectile at 30 % an attack, forced on
+  the 8th (its line, "Your protection prayers have been disabled!", 22 scaled
+  6 later unless prayed against). The shield (225) takes only its form's
+  style (magic for the mage form, ranged for the range form), at least half
+  the hit's max; empty, it kneels, is exposed 5 later (5180 at 150, a tenth
+  of a percent a raid level) and its core lands 7 later three out toward the
+  raider: the core's hits land five times over. Back after 1 + 21 / 29 / 37
+  by health, standing up 2 later in the other style with the shield full.
+  The obelisk opens 36 after the wake and 30 after each close (holding while
+  the core is out) for its skulls: ten, one every 2, to random tiles, each
+  bursting 4 after landing over its 7x7 but the cardinal arms (13 scaled +
+  0-2). Its end: "Elidinis' Warden uses the last of its power to restore
+  Tumeken's Warden!", and 15 later the raider is in the next square.
+- **Phase 3**: the restored Warden (1410) on (30, 32) on its own blocker,
+  Amascut's phantom behind. Slams from 6 after: east, west, both, every 7
+  (6 under 50 %), landing 3 (both 5) later, half to all of 18 x the raid
+  factor; their tiles are estimates (the east half, the west half, both but
+  the middle three columns). Under 80 / 60 / 40 / 20 % it charges on the
+  tick before the next slam: 4 / 5 / 6 / 7 siphons land 6 later (their tiles
+  estimates); emptied by melee alone, all of them, it staggers 2 later for a
+  twentieth of the pool (70); not in time (18) the floor erupts for 30 scaled
+  a siphon left. The slams again 9 later from the east. The second and third
+  charges bring the other Warden's phantoms (Zebak's and Ba-Ba's for
+  Tumeken's phase 3, Akkha's and Kephri's for Elidinis'), attacking every 8.
+- **Phase 4** at 5 %: a fifth of the pool back; the slams and siphons stop;
+  the floor's back row (z 45) goes 6 later and one every 18 (a raider on it
+  pushed a tile south-west and hit 11 scaled + 0-2), lightning in sixes
+  (three ticks of shadows, three of strikes, the bolts walking, a third to
+  all of 18 x the raid factor), the phantoms every 5.
+- **Death**: "Challenge complete: The Wardens."; 13 later the crystal
+  (45138) on (32, 34), used from 3 tiles, to the vault, where Osmumten waits
+  on (32, 23) to take the raider out.
+- **Not built**: the beam and sweep obelisk specials (only the skulls), the
+  troughs' recorded order, the slams', siphons' and rows' recorded tiles
+  (estimates above), Amascut's phantom's flashes, the death NPCs and the
+  book, the fades, Penetration, Overclocked, Insanity and Acceleration (not
+  in the preset), and the vault's chests and loot (raid points are not
+  built).
+
 ### Not implemented yet
 
-- Every other room's mechanics, the Helpful Spirit's supplies, the Wardens
-  and the vault's loot.
+- The Helpful Spirit's supplies, raid points and the vault's loot.
 - The fades, the ToA HUD and room music; points.
 
 ## 3. Per-module conventions

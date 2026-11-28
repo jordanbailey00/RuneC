@@ -209,6 +209,9 @@ void toa_start_room(struct RcWorld *world, ToaRaid *raid, int room);
 // "Challenge complete: <room>. Duration: D. Total: T"; a boss's Osmumten
 // comes and a path's exit opens in the room module.
 void toa_complete_room(struct RcWorld *world, ToaRaid *raid, int room);
+// One challenge carried into another square (the Wardens): `from` completes
+// silently and `to` starts on its clock.
+void toa_hand_over_room(struct RcWorld *world, ToaRaid *raid, int from, int to);
 // Moves the player to a random tile of a room's landing patch.
 void toa_land(struct RcWorld *world, ToaRaid *raid, int room);
 // Moves the player now, entering whatever room the tile is in.
@@ -221,11 +224,14 @@ void toa_format_duration(char *dst, int cap, RcTick ticks);
 
 // Room modules.
 extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops, toa_apmeken_ops,
-    toa_baba_ops, toa_scabaras_ops, toa_kephri_ops, toa_het_ops, toa_akkha_ops;
+    toa_baba_ops, toa_scabaras_ops, toa_kephri_ops, toa_het_ops, toa_akkha_ops,
+    toa_wardens_ops, toa_wardens_core_ops;
 int toa_crondis_register(struct RcWorld *world);
 int toa_zebak_register(struct RcWorld *world);
 int toa_apmeken_register(struct RcWorld *world);
 int toa_scabaras_register(struct RcWorld *world);
 int toa_het_register(struct RcWorld *world);
+// Phase 2's end: the raider to the Wardens' core room and phase 3 there.
+void toa_wardens_core_begin(struct RcWorld *world, ToaRaid *raid, bool elidinis_survived);
 
 #endif

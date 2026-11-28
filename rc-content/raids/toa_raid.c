@@ -133,6 +133,15 @@ const ToaRoomDef *toa_room_def(int room) {
     return room >= 0 && room < TOA_ROOM_COUNT ? &g_rooms[room] : NULL;
 }
 
+// The vault: Osmumten waits on (32, 23) to take the raider out.
+static void vault_enter(RcWorld *world, ToaRaid *raid, ToaRoom *room) {
+    (void)room;
+    toa_spawn(world, raid, TOA_VAULT, NPC_OSMUMTEN_VAULT, toa_room_x(TOA_VAULT, 32),
+              toa_room_y(TOA_VAULT, 23), 0, true, false);
+}
+
+static const ToaRoomOps g_vault_ops = {.enter = vault_enter};
+
 const ToaRoomOps *toa_room_ops(int room) {
     switch (room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
@@ -140,6 +149,9 @@ const ToaRoomOps *toa_room_ops(int room) {
     case TOA_KEPHRI: return &toa_kephri_ops;
     case TOA_HET: return &toa_het_ops;
     case TOA_AKKHA: return &toa_akkha_ops;
+    case TOA_WARDENS: return &toa_wardens_ops;
+    case TOA_WARDENS_CORE: return &toa_wardens_core_ops;
+    case TOA_VAULT: return &g_vault_ops;
     case TOA_ZEBAK: return &toa_zebak_ops;
     case TOA_APMEKEN: return &toa_apmeken_ops;
     case TOA_BABA: return &toa_baba_ops;
@@ -384,6 +396,19 @@ void toa_complete_room(RcWorld *world, ToaRaid *raid, int room) {
         p->run_energy = 10000;
         p->special_energy = 10000;
     }
+}
+
+void toa_hand_over_room(RcWorld *world, ToaRaid *raid, int from, int to) {
+    ToaRoom *a = room_of(raid, from), *b = room_of(raid, to);
+    if (!a || !b) return;
+    // One challenge across two squares: no line between them, the clock
+    // from the first.
+    a->flags |= TOA_ROOM_COMPLETE;
+    a->completed_tick = world->tick;
+    b->flags |= TOA_ROOM_STARTED;
+    b->started_tick = a->started_tick;
+    const ToaRoomOps *ops = toa_room_ops(to);
+    if (ops && ops->start) ops->start(world, raid, b);
 }
 
 // ---------------------------------------------------------------------------
@@ -924,7 +949,8 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
         ok &= raid_register_object(world, LOC_PATH_BARRIER, op, path_barrier);
     }
     ok &= raid_register_object(world, LOC_CRYSTAL_WARDENS, 0, boss_crystal);
-    ok &= raid_register_object(world, LOC_CRYSTAL_VAULT, 0, vault_crystal);
+    // Inside the fallen Warden's 5x5: used from 3 tiles.
+    ok &= raid_register_object_approach(world, LOC_CRYSTAL_VAULT, 0, 3, vault_crystal);
     ok &= raid_register_npc(world, NPC_OSMUMTEN, 2, osmumten_proceed);
     ok &= raid_register_npc(world, NPC_OSMUMTEN_VAULT, 2, osmumten_leave);
     ok &= toa_crondis_register(world);
