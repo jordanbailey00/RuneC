@@ -286,11 +286,12 @@ static void test_collision_mutation(RcWorld *world) {
             assert(flags_at(world, 104 + dx, 104 + dy) & COL_BLOCK_WALK);
     assert(rc_world_object_revert(world, key) == RC_OBJECT_MUTATION_OK);
 
+    // A floor decoration blocks only with blockwalk 1 (opcode 27), as the
+    // client and rsmod's toggleLoc: ops alone do not make it block.
     int ground_id = -1;
     for (int id = 0; id < RC_MAX_OBJECT_ID; id++) {
         const RcObjectDef *def = rc_object_def_get(id);
-        if (def && (def->flags & TEST_OBJECT_SOLID) && def->interact_type
-                && (def->flags & TEST_OBJECT_HAS_ACTIONS)) {
+        if (def && (def->flags & TEST_OBJECT_SOLID) && def->interact_type == 1) {
             ground_id = id;
             break;
         }
@@ -303,6 +304,16 @@ static void test_collision_mutation(RcWorld *world) {
     assert(rc_world_object_add(world, &ground, 0, &key)
            == RC_OBJECT_MUTATION_OK);
     assert(flags_at(world, 110, 110) & COL_BLOCK_WALK);
+    assert(rc_world_object_revert(world, key) == RC_OBJECT_MUTATION_OK);
+    // The Scabaras lights-out plate: blockwalk 2 with a Flip op, stood on.
+    const RcObjectDef *plate = rc_object_def_get(45344);
+    assert(plate && (plate->flags & TEST_OBJECT_SOLID) && plate->interact_type == 2
+           && (plate->flags & TEST_OBJECT_HAS_ACTIONS));
+    RcObjectPlacement plate_at = {
+        .obj_id = 45344, .x = 110, .y = 110, .plane = 0, .type = 22, .rotation = 0,
+    };
+    assert(rc_world_object_add(world, &plate_at, 0, &key) == RC_OBJECT_MUTATION_OK);
+    assert(!(flags_at(world, 110, 110) & COL_BLOCK_WALK));
     assert(rc_world_object_revert(world, key) == RC_OBJECT_MUTATION_OK);
 
     // Interact type 0 never clips, though its solid flag is set: Vorkath's

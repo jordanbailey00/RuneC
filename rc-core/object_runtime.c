@@ -7,7 +7,6 @@
 #include <string.h>
 
 enum {
-    RC_OBJECT_FLAG_HAS_ACTIONS = 1u << 4,
     RC_OBJECT_FLAG_SOLID = 1u << 5,
     RC_OBJECT_FLAG_IMPENETRABLE = 1u << 6,
 };
@@ -121,7 +120,9 @@ static void change_object_collision(RcWorld *world,
     if (object->type >= 0 && object->type <= 3) {
         change_wall(world, object, add, projectile);
     } else if (object->type == 22) {
-        if (def->flags & RC_OBJECT_FLAG_HAS_ACTIONS)
+        // Blockwalk 1 only (opcode 27), as the static export, the client
+        // and rsmod's toggleLoc: a pressure plate with ops stays walkable.
+        if (def->interact_type == 1)
             change_footprint(world, object, def, add, 0);
     } else if (object->type == 9 || object->type == 10
             || object->type == 11 || object->type >= 12) {

@@ -87,6 +87,7 @@ class ModernObjDef:
     solid: bool = True
     impenetrable: bool = True
     has_actions: bool = False
+    interact_type: int = 2
     actions: list[str | None] = field(default_factory=lambda: [None] * 5)
 
 
@@ -103,6 +104,7 @@ def decode_modern_obj_defs_rc(store: RcCacheStore) -> dict[int, ModernObjDef]:
             solid=loc.solid and loc.interact_type != 0,
             impenetrable=loc.impenetrable,
             has_actions=bool(any(loc.actions)),
+            interact_type=loc.interact_type,
             actions=[action or None for action in loc.actions],
         )
     return defs
@@ -154,7 +156,10 @@ def parse_objects_modern(
             size_y = d.length
 
         if obj_type == OBJ_GROUND_PROP:
-            if d.has_actions:
+            # A floor decoration blocks only with blockwalk 1 (cache opcode
+            # 27), whatever its ops: the client's interactType == 1 test and
+            # rsmod's toggleLoc. Pressure plates with ops stay walkable.
+            if d.interact_type == 1:
                 mark_occupant(flags, height, local_x, local_y, size_x, size_y, False)
                 marked_count += 1
         elif obj_type in (OBJ_GENERAL_PROP, OBJ_WALKABLE_PROP) or obj_type >= 12:

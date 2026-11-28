@@ -182,7 +182,7 @@ int main(void) {
     assert(rc_world_activate_area(world, &req, &stats) == 1);
     assert(stats.collision_regions > 0);
     assert(stats.collision_regions <= RC_MAX_REGIONS);
-    assert(stats.collision_stats.total_rows == 6510902);
+    assert(stats.collision_stats.total_rows == 6512028);
     assert(stats.collision_stats.occupied_pages == 2411);
     assert(stats.collision_stats.pages_requested
            == (uint32_t)stats.collision_regions);
