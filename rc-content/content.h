@@ -58,6 +58,9 @@ int rc_content_raids_register(struct RcWorld *world);
 
 // Raids — Chambers of Xeric: party setup, layout, rooms, Olm (raids/cox_*.c).
 int rc_content_chambers_of_xeric_register(struct RcWorld *world);
+// Raids — Tombs of Amascut at raid level 150: Nexus, paths, Wardens
+// (raids/toa_*.c).
+int rc_content_tombs_of_amascut_register(struct RcWorld *world);
 
 // Regions — region-specific NPC tick logic, object interactions, etc.
 // Raid entrances and exits move the player between each raid and its lobby.

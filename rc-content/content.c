@@ -37,6 +37,7 @@ int rc_content_register_all(struct RcWorld *world) {
 
     // ---- Raids ------------------------------------------------------
     ok &= rc_content_chambers_of_xeric_register(world);
+    ok &= rc_content_tombs_of_amascut_register(world);
 
     // ---- Regions ----------------------------------------------------
     ok &= rc_content_raid_transports_register(world);

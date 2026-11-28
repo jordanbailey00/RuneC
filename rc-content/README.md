@@ -86,7 +86,7 @@ rc-content/
 │   ├── README.md
 │   ├── vorkath.c          Poke wakes the sleeping form
 │   └── ...                scripts for unadmitted bosses (inactive)
-├── raids/                Chambers of Xeric (see 2.2)
+├── raids/                Chambers of Xeric (2.2), Tombs of Amascut (2.3)
 ├── regions/              region-specific NPC / object behavior
 └── quests/               per-quest varbit state machines
 ```
@@ -139,10 +139,14 @@ rc-content/
     backed by a per-boss implementation
 - `regions/`
   - region-scoped overrides that do not belong in generic engine code
-  - `raid_transports.c` handles raid entrances and exits (ToB, ToA,
+  - `raid_transports.c` handles raid entrances and exits (ToB,
     The Fractured Archive): it moves the player between each lobby and the
     raid's static map template, which serves as the single-player instance.
-    Chambers of Xeric owns its own entry and exit (`raids/cox_raid.c`)
+    Chambers of Xeric and Tombs of Amascut own their own entries and exits
+    (`raids/cox_raid.c`, `raids/toa_raid.c`)
+- `raids/raid_util.c`
+  - helpers every raid shares: game messages, walkable tiles, runtime loc
+    changes and interaction registration
 - `quests/`
   - quest-specific state machines and handlers
 
@@ -373,6 +377,68 @@ their damage numbers read low; only their timings and tiles are used.
   splash (a miss shows a 0 instead of the splash graphic).
 
 ---
+
+## 2.3 Tombs of Amascut (`raids/toa_*.c`)
+
+In progress. The raid frame is built; the rooms' mechanics come room by
+room. Solo only, at one raid level: 150.
+
+| File | Owns |
+| --- | --- |
+| `toa.h` | rooms, paths, invocation indices, the raid state and room hooks |
+| `toa_raid.c` | the way in, the Nexus doors, starts and completions, the boss crystals and Osmumten, scaling, invocation rules, wipes and leaving |
+
+### How it is built
+
+- **Rooms in place.** Every room is a whole cache map square (Nexus 55_80,
+  Crondis 61_82, Zebak 61_84, Scabaras 55_82, Kephri 55_84, Het 57_82,
+  Akkha 57_84 plane 1, Apmeken 59_82, Ba-Ba 59_84, the Wardens 59_80 and
+  61_80 plane 1, the vault 57_80). RuneC has no instances; with one player
+  the cache's own squares serve, so a room is the square and plane a tile
+  is on.
+- **Raid level 150.** Raid level is the sum of the active invocations
+  (cache struct params 1159 index, 1162 level). 150 is the lowest Normal
+  Mode level (Entry is 0-149). The set is fixed and chosen for the
+  foundation: the raid-wide rules, path level 1, and one or two small,
+  recorded variants per boss so every boss stays at its base path tier:
+  Persistence (5 attempts), Walk for It (40:00), Need Some Help?,
+  Pathseeker, Deadly Prayers, Overly Draining, Lively Larvae, Aerial Assault,
+  Upset Stomach, Keep Back, Jungle Japes, Boulderdash and Ancient Haste.
+- **Scaling** (rsprox-analysis/toa/raid_4323.md, invocations.md): raid factor
+  1 + 2% per 5 levels (1.6); path factor 1.08 at level 1. Hitpoints are base
+  x raid x path, shown above 300 to the nearest 10 and from 100 to 300 to the
+  nearest 5. Damage is min(raid, 2.5) x path. Defence and accuracy scale the
+  rolls by the raid factor, applied as levels: (level + 9) x factor - 9.
+- **Rules.** Deadly Prayers takes a fifth of each hit off Prayer on the hit's
+  tick; Overly Draining makes every special cost the whole bar inside the
+  Tombs. A wipe costs an attempt, resets the room and puts the raider back
+  at its way in with health, prayer, run and special full; with none left
+  the raid ends in the lobby. Health, prayer, run and special refill after a
+  boss.
+
+### Flow
+
+- **Entry** (`toa_lobby_raid_entry` 46089): the recorded warning and "Are you
+  sure you wish to enter?" (Yes / Yes, and don't ask again / No), then the
+  Nexus with Pathseeker's four rumbling lines and the time limit's line.
+- **Nexus doors**: the first path chosen starts the timer ("The timer has
+  started!"). A door lands on a random tile of the path's near-end patch
+  (rsprox-analysis/toa/nexus.md). A finished path's door closes; the
+  Wardens' door opens once all four are done.
+- **Paths**: passing the near barrier (moved two tiles through) starts the
+  challenge; the far barrier passes once it is complete. The way on lands
+  beside the boss room's crystal.
+- **Bosses**: the crystal puts the raider on the recorded arena tile and
+  starts the room. On completion Osmumten (11689) stands on his recorded
+  tile; Proceed returns to the Nexus 3 ticks later.
+- **Leaving**: every exit asks the recorded "Abandon the raid?" and ends in
+  the lobby (3359, 9113).
+
+### Not implemented yet
+
+- Every room's mechanics, the Helpful Spirit's supplies, the Wardens and the
+  vault's loot.
+- The fades, the ToA HUD and room music; points.
 
 ## 3. Per-module conventions
 
