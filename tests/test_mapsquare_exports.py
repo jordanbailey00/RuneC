@@ -512,6 +512,12 @@ class PlayerWeaponPoseTests(unittest.TestCase):
             pos += 4
             interleave_count = player_anims[pos]
             pos += 1 + interleave_count + 1 + hand_items_size
+            if version >= 4:
+                clip_id = struct.unpack_from("<i", player_anims, pos)[0]
+                pos += 4
+                if clip_id >= 0:
+                    pos += 4
+                    pos += 1 + player_anims[pos]
             for _frame in range(frame_count):
                 pos += 4
                 translator_count = player_anims[pos]

@@ -33,8 +33,13 @@
 
 #define ANIM_LEGACY_MAGIC 0x414E494D /* legacy bytes are "MINA" */
 #define ANIM2_MAGIC 0x324D4E41       /* bytes are "ANM2" */
-#define ANIM_FORMAT_VERSION 3
+#define ANIM_FORMAT_VERSION 4
 #define ANIM_HEADER_SIZE_V2 24
+#define ANIM_FLAG_SKELETAL (1u << 2)
+#define ANIM_SKELETAL_MAX_BONES 256
+#define ANIM_SKELETAL_CONSTANT 0
+#define ANIM_SKELETAL_SAMPLES 1
+#define ANIM_NO_CLIP 0xFFFFFFFFu
 #define ANIM_MAX_SLOTS 256
 #define ANIM_MAX_LABELS 256
 #define ANIM_SINE_COUNT 2048
@@ -87,6 +92,38 @@ typedef struct {
     AnimFrameData frame;
 } AnimSequenceFrame;
 
+/* Skeletal ("animaya") animation, format v4. A rig is the bind pose of a
+ * framemap's bones; a clip samples each animated channel once per client
+ * cycle (tools/cache_pipeline/rc_cache/skeletal.py). */
+typedef struct {
+    uint16_t base_id;
+    uint16_t bone_count;
+    uint8_t  pose_count;
+    int16_t* parents;        /* [bone_count], -1 for a root */
+    float*   defaults;       /* [bone][pose][9]: rotation, translation, scale x/y/z */
+    float*   inverse_binds;  /* [bone][pose][12]: inverse model bind, 3x4 column-major */
+} AnimSkeletalRig;
+
+typedef struct {
+    uint16_t  index;     /* bone, or framemap slot for an alpha channel */
+    uint8_t   channel;   /* 0-2 rotation, 3-5 translation, 6-8 scale */
+    uint8_t   encoding;  /* ANIM_SKELETAL_CONSTANT or _SAMPLES */
+    float     base;
+    float     step;      /* value = base + code * step */
+    uint16_t* codes;     /* [frame_count] when sampled */
+} AnimSkeletalChannel;
+
+typedef struct {
+    uint32_t clip_id;
+    uint16_t base_id;
+    uint8_t  pose_id;
+    uint16_t frame_count;
+    uint16_t bone_channel_count;
+    uint16_t alpha_channel_count;
+    AnimSkeletalChannel*   channels;  /* bone channels, then alpha channels */
+    const AnimSkeletalRig* rig;
+} AnimSkeletalClip;
+
 typedef struct {
     uint16_t           seq_id;
     uint16_t           frame_count;
@@ -96,6 +133,13 @@ typedef struct {
     int32_t            left_hand_item;  /* -1 keeps the hand, 0 empties it, 512 up is an item */
     int32_t            right_hand_item;
     AnimSequenceFrame* frames;
+    /* Skeletal sequences: one frame per client cycle, frame f shows tick
+     * maya_start + f of the clip. NULL clip for classic sequences. */
+    uint32_t                clip_id;
+    uint16_t                maya_start;
+    uint16_t                maya_end;
+    uint8_t*                maya_mask;  /* [32], bit b: bone b follows the movement */
+    const AnimSkeletalClip* clip;
 } AnimSequence;
 
 static int anim_sequence_game_ticks(const AnimSequence *seq) {
@@ -112,6 +156,11 @@ typedef struct {
 
     AnimSequence*  sequences;
     int            seq_count;
+
+    AnimSkeletalRig*  rigs;
+    int               rig_count;
+    AnimSkeletalClip* clips;
+    int               clip_count;
 } AnimCache;
 
 /* per-model animation working state */
@@ -130,6 +179,12 @@ typedef struct {
     int      face_count;
     int**    face_groups;       /* [ANIM_MAX_LABELS] arrays of face indices */
     int*     face_group_counts; /* [ANIM_MAX_LABELS] count per group */
+
+    /* skeletal weights, borrowed from the model (NULL without them): vertex
+     * v's bones and 0-255 weights sit at [skin_offsets[v], skin_offsets[v+1]) */
+    const uint32_t* skin_offsets;
+    const uint8_t*  skin_bones;
+    const uint8_t*  skin_weights;
 } AnimModelState;
 
 static void anim_cache_free(AnimCache* cache);
@@ -137,6 +192,17 @@ static void anim_model_state_free(AnimModelState* state);
 
 static int anim_compare_sequence(const void *a, const void *b) {
     return (int)((const AnimSequence *)a)->seq_id - ((const AnimSequence *)b)->seq_id;
+}
+
+static int anim_compare_rig(const void *a, const void *b) {
+    return (int)((const AnimSkeletalRig *)a)->base_id
+        - (int)((const AnimSkeletalRig *)b)->base_id;
+}
+
+static int anim_compare_clip(const void *a, const void *b) {
+    uint32_t x = ((const AnimSkeletalClip *)a)->clip_id;
+    uint32_t y = ((const AnimSkeletalClip *)b)->clip_id;
+    return (x > y) - (x < y);
 }
 
 static int anim_compare_framebase(const void *a, const void *b) {
@@ -196,8 +262,133 @@ static uint32_t anim_read_u32(AnimReader* r) {
     return v;
 }
 
+static float anim_read_f32(AnimReader* r) {
+    uint32_t bits = anim_read_u32(r);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 static void anim_skip(AnimReader* r, size_t n) {
     if (anim_reader_need(r, n)) r->p += n;
+}
+
+/* The rigs and clips after the sequences (ANIM_FLAG_SKELETAL). */
+static void anim_read_skeletal(AnimReader* r, AnimCache* cache) {
+    uint32_t rig_count = anim_read_u32(r);
+    uint32_t clip_count = anim_read_u32(r);
+    if (!r->ok || rig_count > ANIM_MAX_BASES || clip_count > ANIM_MAX_SEQUENCES) {
+        r->ok = 0;
+        return;
+    }
+    cache->rigs = (AnimSkeletalRig*)calloc(rig_count ? rig_count : 1, sizeof(AnimSkeletalRig));
+    cache->clips = (AnimSkeletalClip*)calloc(clip_count ? clip_count : 1, sizeof(AnimSkeletalClip));
+    if (!cache->rigs || !cache->clips) {
+        r->ok = 0;
+        return;
+    }
+    for (uint32_t i = 0; i < rig_count && r->ok; i++) {
+        AnimSkeletalRig* rig = &cache->rigs[i];
+        rig->base_id = anim_read_u16(r);
+        rig->bone_count = anim_read_u16(r);
+        rig->pose_count = anim_read_u8(r);
+        cache->rig_count = (int)i + 1;
+        size_t entries = (size_t)rig->bone_count * rig->pose_count;
+        rig->parents = (int16_t*)calloc(rig->bone_count ? rig->bone_count : 1, sizeof(int16_t));
+        rig->defaults = (float*)malloc((entries ? entries : 1) * 9 * sizeof(float));
+        rig->inverse_binds = (float*)malloc((entries ? entries : 1) * 12 * sizeof(float));
+        if (!rig->parents || !rig->defaults || !rig->inverse_binds) {
+            r->ok = 0;
+            return;
+        }
+        for (int b = 0; b < rig->bone_count && r->ok; b++) {
+            rig->parents[b] = anim_read_i16(r);
+            for (int p = 0; p < rig->pose_count; p++) {
+                size_t at = (size_t)b * rig->pose_count + p;
+                for (int k = 0; k < 9; k++)
+                    rig->defaults[at * 9 + k] = anim_read_f32(r);
+                for (int k = 0; k < 12; k++)
+                    rig->inverse_binds[at * 12 + k] = anim_read_f32(r);
+            }
+        }
+    }
+    for (uint32_t i = 0; i < clip_count && r->ok; i++) {
+        AnimSkeletalClip* clip = &cache->clips[i];
+        clip->clip_id = anim_read_u32(r);
+        clip->base_id = anim_read_u16(r);
+        clip->pose_id = anim_read_u8(r);
+        clip->frame_count = anim_read_u16(r);
+        clip->bone_channel_count = anim_read_u16(r);
+        clip->alpha_channel_count = anim_read_u16(r);
+        cache->clip_count = (int)i + 1;
+        int channels = clip->bone_channel_count + clip->alpha_channel_count;
+        clip->channels = (AnimSkeletalChannel*)calloc(channels ? channels : 1,
+                                                      sizeof(AnimSkeletalChannel));
+        if (!clip->channels) {
+            r->ok = 0;
+            return;
+        }
+        for (int c = 0; c < channels && r->ok; c++) {
+            AnimSkeletalChannel* ch = &clip->channels[c];
+            ch->index = anim_read_u16(r);
+            ch->channel = anim_read_u8(r);
+            ch->encoding = anim_read_u8(r);
+            ch->base = anim_read_f32(r);
+            ch->step = anim_read_f32(r);
+            if (ch->encoding == ANIM_SKELETAL_SAMPLES && clip->frame_count > 0) {
+                ch->codes = (uint16_t*)malloc((size_t)clip->frame_count * sizeof(uint16_t));
+                if (!ch->codes) {
+                    r->ok = 0;
+                    return;
+                }
+                for (int f = 0; f < clip->frame_count; f++)
+                    ch->codes[f] = anim_read_u16(r);
+            }
+        }
+    }
+}
+
+/* Points each clip at its rig and each skeletal sequence at its clip, giving
+ * the sequence one frame per cycle so the frame clocks run it as they run a
+ * classic one. A clip whose rig is missing, too big or lacks its pose, and
+ * a sequence whose clip is missing, keep no frames: nothing plays them. */
+static void anim_link_skeletal(AnimCache* cache) {
+    if (cache->rig_count > 0)
+        qsort(cache->rigs, cache->rig_count, sizeof(AnimSkeletalRig), anim_compare_rig);
+    if (cache->clip_count > 0)
+        qsort(cache->clips, cache->clip_count, sizeof(AnimSkeletalClip), anim_compare_clip);
+    for (int i = 0; i < cache->clip_count; i++) {
+        AnimSkeletalClip* clip = &cache->clips[i];
+        AnimSkeletalRig key = {.base_id = clip->base_id};
+        const AnimSkeletalRig* rig = cache->rig_count > 0
+            ? bsearch(&key, cache->rigs, cache->rig_count, sizeof(AnimSkeletalRig),
+                      anim_compare_rig)
+            : NULL;
+        clip->rig = rig && rig->bone_count <= ANIM_SKELETAL_MAX_BONES
+                && clip->pose_id < rig->pose_count ? rig : NULL;
+    }
+    for (int i = 0; i < cache->seq_count; i++) {
+        AnimSequence* seq = &cache->sequences[i];
+        if (seq->clip_id == ANIM_NO_CLIP || cache->clip_count <= 0) continue;
+        AnimSkeletalClip key = {.clip_id = seq->clip_id};
+        const AnimSkeletalClip* clip = bsearch(&key, cache->clips, cache->clip_count,
+                                               sizeof(AnimSkeletalClip), anim_compare_clip);
+        if (!clip || !clip->rig || seq->maya_start >= clip->frame_count) continue;
+        int frames = seq->maya_end > seq->maya_start
+            ? seq->maya_end - seq->maya_start : clip->frame_count - seq->maya_start;
+        if (seq->maya_start + frames > clip->frame_count)
+            frames = clip->frame_count - seq->maya_start;
+        AnimSequenceFrame* synth = (AnimSequenceFrame*)calloc(frames, sizeof(AnimSequenceFrame));
+        if (!synth) continue;
+        for (int f = 0; f < frames; f++) {
+            synth[f].delay = 1;
+            synth[f].frame.framebase_id = 0xFFFF;
+        }
+        free(seq->frames);
+        seq->frames = synth;
+        seq->frame_count = (uint16_t)frames;
+        seq->clip = clip;
+    }
 }
 
 static AnimCache* anim_cache_load(const char* path) {
@@ -344,6 +535,27 @@ static AnimCache* anim_cache_load(const char* path) {
             if (left != 0xFFFF) seq->left_hand_item = left;
             if (right != 0xFFFF) seq->right_hand_item = right;
         }
+        seq->clip_id = ANIM_NO_CLIP;
+        if (format_version >= 4) {
+            int32_t clip_id = (int32_t)anim_read_u32(&r);
+            if (clip_id >= 0) {
+                seq->clip_id = (uint32_t)clip_id;
+                seq->maya_start = anim_read_u16(&r);
+                seq->maya_end = anim_read_u16(&r);
+                uint8_t mask_bytes = anim_read_u8(&r);
+                if (mask_bytes == 32) {
+                    seq->maya_mask = (uint8_t*)malloc(32);
+                    if (!seq->maya_mask) {
+                        r.ok = 0;
+                        break;
+                    }
+                    for (int b = 0; b < 32; b++)
+                        seq->maya_mask[b] = anim_read_u8(&r);
+                } else {
+                    anim_skip(&r, mask_bytes);
+                }
+            }
+        }
 
         seq->frames = (AnimSequenceFrame*)calloc(seq->frame_count, sizeof(AnimSequenceFrame));
         if (seq->frame_count > 0 && !seq->frames) {
@@ -376,6 +588,9 @@ static AnimCache* anim_cache_load(const char* path) {
         if (!r.ok) break;
     }
 
+    if (r.ok && format_version >= 4 && (flags & ANIM_FLAG_SKELETAL))
+        anim_read_skeletal(&r, cache);
+
     if (!r.ok || (format_version >= 2
             && declared_sequence_frames != sequence_frames_read)) {
         if (r.ok) {
@@ -399,13 +614,15 @@ static AnimCache* anim_cache_load(const char* path) {
         qsort(cache->sequences, cache->seq_count, sizeof(AnimSequence), anim_compare_sequence);
     if (cache->base_count > 0)
         qsort(cache->bases, cache->base_count, sizeof(AnimFrameBase), anim_compare_framebase);
+    anim_link_skeletal(cache);
     anim_init_trig();
 
     fprintf(stderr,
             "anim_cache_load: loaded ANM%d flags=0x%08X %d framebases, "
-            "%d sequences, %u sequence frames from %s\n",
+            "%d sequences, %u sequence frames, %d skeletal clips on %d rigs "
+            "from %s\n",
             format_version, flags, cache->base_count, cache->seq_count,
-            sequence_frames_read, path);
+            sequence_frames_read, cache->clip_count, cache->rig_count, path);
     return cache;
 }
 
@@ -892,6 +1109,199 @@ static void anim_apply_frame_interleaved(
 /* Move one expanded face `offset` OSRS units in front of the face it is
  * stacked on. The cross product of its edges points away from the visible
  * side, as in the exporter's expand_model. */
+/* ======================================================================== */
+/* skeletal posing (mirrors the client's SkeletalSeq / SkeletalBone)          */
+/* ======================================================================== */
+
+/* Lends a model's skeletal weights to its state (NULL arrays clear them). */
+static void anim_model_state_set_skin(AnimModelState* state, const uint32_t* offsets,
+                                      const uint8_t* bones, const uint8_t* weights) {
+    if (!state) return;
+    int ok = offsets && bones && weights;
+    state->skin_offsets = ok ? offsets : NULL;
+    state->skin_bones = ok ? bones : NULL;
+    state->skin_weights = ok ? weights : NULL;
+}
+
+static float anim_skeletal_value(const AnimSkeletalChannel* ch, int tick, int frame_count) {
+    if (ch->encoding != ANIM_SKELETAL_SAMPLES || !ch->codes || frame_count <= 0)
+        return ch->base;
+    if (tick < 0) tick = 0;
+    if (tick >= frame_count) tick = frame_count - 1;
+    return ch->base + (float)ch->codes[tick] * ch->step;
+}
+
+/* A bone's local matrix from its nine channels, as updateAnimMatrix builds
+ * it: the scale times the rotation (y * x * z quaternion), then the
+ * translation. 3x4 column-major: three axis columns, then the translation. */
+static void anim_skeletal_local(float* out, const float* c) {
+    float sa = sinf(c[0]), ca = cosf(c[0]);
+    float sb = sinf(c[1]), cb = cosf(c[1]);
+    float sc = sinf(c[2]), cc = cosf(c[2]);
+    const float rot[3][3] = {
+        {cb * cc + sb * sa * sc, -cb * sc + sb * sa * cc, sb * ca},
+        {ca * sc, ca * cc, -sa},
+        {-sb * cc + cb * sa * sc, sb * sc + cb * sa * cc, cb * ca},
+    };
+    for (int col = 0; col < 3; col++)
+        for (int row = 0; row < 3; row++)
+            out[col * 3 + row] = c[6 + row] * rot[row][col];
+    out[9] = c[3];
+    out[10] = c[4];
+    out[11] = c[5];
+}
+
+/* out = a * b for 3x4 column-major affine matrices (out may alias neither). */
+static void anim_affine_mul(float* out, const float* a, const float* b) {
+    for (int col = 0; col < 3; col++)
+        for (int row = 0; row < 3; row++)
+            out[col * 3 + row] = a[row] * b[col * 3] + a[3 + row] * b[col * 3 + 1]
+                + a[6 + row] * b[col * 3 + 2];
+    for (int row = 0; row < 3; row++)
+        out[9 + row] = a[row] * b[9] + a[3 + row] * b[10] + a[6 + row] * b[11] + a[9 + row];
+}
+
+/* Every bone's local matrix at `tick`: the rig's bind channels with the
+ * clip's sampled curves over them. */
+static void anim_skeletal_locals(const AnimSkeletalClip* clip, int tick, float* locals) {
+    const AnimSkeletalRig* rig = clip->rig;
+    float channels[ANIM_SKELETAL_MAX_BONES * 9];
+    for (int b = 0; b < rig->bone_count; b++)
+        memcpy(&channels[b * 9],
+               &rig->defaults[((size_t)b * rig->pose_count + clip->pose_id) * 9],
+               9 * sizeof(float));
+    for (int i = 0; i < clip->bone_channel_count; i++) {
+        const AnimSkeletalChannel* ch = &clip->channels[i];
+        if (ch->index < rig->bone_count && ch->channel < 9)
+            channels[ch->index * 9 + ch->channel] =
+                anim_skeletal_value(ch, tick, clip->frame_count);
+    }
+    for (int b = 0; b < rig->bone_count; b++)
+        anim_skeletal_local(&locals[b * 12], &channels[b * 9]);
+}
+
+/* Bone b in model space: its parent's matrix, then its own. state 0 = not
+ * yet, 1 = on the stack, 2 = done; a parent still on the stack (a cycle in
+ * a corrupt rig) is treated as a root. */
+static void anim_skeletal_compose(float* model, uint8_t* state, const int16_t* parents,
+                                  const float** locals, int bones, int b) {
+    if (state[b]) return;
+    state[b] = 1;
+    int parent = parents[b];
+    if (parent >= 0 && parent < bones && state[parent] != 1) {
+        anim_skeletal_compose(model, state, parents, locals, bones, parent);
+        anim_affine_mul(&model[b * 12], &model[parent * 12], locals[b]);
+    } else {
+        memcpy(&model[b * 12], locals[b], 12 * sizeof(float));
+    }
+    state[b] = 2;
+}
+
+static int16_t anim_clamp_i16(long v) {
+    return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
+}
+
+/* Linear blend skinning in the rig's Y-up space: each weighted vertex is the
+ * sum of weight/255 times its bones' palette matrices applied to it. */
+static void anim_skeletal_skin(AnimModelState* state, const int16_t* base_verts,
+                               const float* palette, int bones) {
+    for (int v = 0; v < state->vert_count; v++) {
+        const int16_t* src = &base_verts[v * 3];
+        int16_t* dst = &state->verts[v * 3];
+        float ox = (float)src[0], oy = -(float)src[1], oz = -(float)src[2];
+        float bx = 0.0f, by = 0.0f, bz = 0.0f;
+        int moved = 0;
+        for (uint32_t k = state->skin_offsets[v]; k < state->skin_offsets[v + 1]; k++) {
+            int bone = state->skin_bones[k];
+            int weight = state->skin_weights[k];
+            if (bone >= bones || weight == 0) continue;
+            const float* m = &palette[bone * 12];
+            float w = (float)weight / 255.0f;
+            bx += w * (m[0] * ox + m[3] * oy + m[6] * oz + m[9]);
+            by += w * (m[1] * ox + m[4] * oy + m[7] * oz + m[10]);
+            bz += w * (m[2] * ox + m[5] * oy + m[8] * oz + m[11]);
+            moved = 1;
+        }
+        if (!moved || !isfinite(bx) || !isfinite(by) || !isfinite(bz)) {
+            dst[0] = src[0];
+            dst[1] = src[1];
+            dst[2] = src[2];
+            continue;
+        }
+        dst[0] = anim_clamp_i16(lroundf(bx));
+        dst[1] = anim_clamp_i16(-lroundf(by));
+        dst[2] = anim_clamp_i16(-lroundf(bz));
+    }
+}
+
+/* A clip's alpha channels fade the faces of their framemap slot's labels:
+ * value * 255 over the model's own alpha, from a fresh copy every pose. */
+static void anim_skeletal_alpha(AnimModelState* state, const AnimFrameBase* fb,
+                                const AnimSkeletalClip* clip, int tick) {
+    anim_reset_face_alphas(state);
+    if (!fb || !state->face_alphas || !state->face_groups || !state->face_group_counts)
+        return;
+    for (int i = 0; i < clip->alpha_channel_count; i++) {
+        const AnimSkeletalChannel* ch = &clip->channels[clip->bone_channel_count + i];
+        if (ch->index >= fb->slot_count) continue;
+        float value = anim_skeletal_value(ch, tick, clip->frame_count);
+        for (int m = 0; m < fb->map_lengths[ch->index]; m++) {
+            uint8_t label = fb->frame_maps[ch->index][m];
+            for (int fi = 0; fi < state->face_group_counts[label]; fi++) {
+                int face = state->face_groups[label][fi];
+                int alpha = (int)((float)state->face_alphas[face] + value * 255.0f);
+                state->face_alphas[face] = (uint8_t)(alpha < 0 ? 0 : alpha > 255 ? 255 : alpha);
+            }
+        }
+    }
+}
+
+/* Poses `state` with frame `frame` of a skeletal sequence. With `walk` (a
+ * movement sequence on the same rig) and the action's bone mask, masked
+ * bones take the walk's pose, as the client blends a movement under an
+ * action. Vertices without weights keep their base position, and a model
+ * with no weights at all is drawn in its base pose. 0 if `action` has no
+ * clip. */
+static int anim_apply_skeletal(AnimModelState* state, const int16_t* base_verts,
+                               const AnimFrameBase* fb, const AnimSequence* action,
+                               int frame, const AnimSequence* walk, int walk_frame) {
+    const AnimSkeletalClip* clip = action ? action->clip : NULL;
+    if (!state || !clip || !clip->rig) return 0;
+    if (!state->skin_offsets) {
+        memcpy(state->verts, base_verts, (size_t)state->vert_count * 3 * sizeof(int16_t));
+        anim_reset_face_alphas(state);
+        return 1;
+    }
+    const AnimSkeletalRig* rig = clip->rig;
+    int bones = rig->bone_count;
+    const AnimSkeletalClip* walk_clip =
+        walk && walk->clip && walk->clip->rig == rig && action->maya_mask ? walk->clip : NULL;
+
+    float locals[ANIM_SKELETAL_MAX_BONES * 12];
+    float walk_locals[ANIM_SKELETAL_MAX_BONES * 12];
+    float model[ANIM_SKELETAL_MAX_BONES * 12];
+    float palette[ANIM_SKELETAL_MAX_BONES * 12];
+    const float* chosen[ANIM_SKELETAL_MAX_BONES];
+    uint8_t done[ANIM_SKELETAL_MAX_BONES] = {0};
+
+    anim_skeletal_locals(clip, action->maya_start + frame, locals);
+    if (walk_clip)
+        anim_skeletal_locals(walk_clip, walk->maya_start + walk_frame, walk_locals);
+    for (int b = 0; b < bones; b++) {
+        int follows_walk = walk_clip && ((action->maya_mask[b >> 3] >> (b & 7)) & 1);
+        chosen[b] = follows_walk ? &walk_locals[b * 12] : &locals[b * 12];
+    }
+    for (int b = 0; b < bones; b++)
+        anim_skeletal_compose(model, done, rig->parents, chosen, bones, b);
+    int pose = walk_clip ? walk_clip->pose_id : clip->pose_id;
+    for (int b = 0; b < bones; b++)
+        anim_affine_mul(&palette[b * 12], &model[b * 12],
+                        &rig->inverse_binds[((size_t)b * rig->pose_count + pose) * 12]);
+    anim_skeletal_skin(state, base_verts, palette, bones);
+    anim_skeletal_alpha(state, fb, clip, action->maya_start + frame);
+    return 1;
+}
+
 static void anim_push_face_forward(float* v, float offset) {
     float e1x = v[3] - v[0], e1y = v[4] - v[1], e1z = v[5] - v[2];
     float e2x = v[6] - v[0], e2y = v[7] - v[1], e2z = v[8] - v[2];
@@ -1009,9 +1419,24 @@ static void anim_cache_free(AnimCache* cache) {
                 }
             }
             free(seq->frames);
+            free(seq->maya_mask);
         }
     }
     free(cache->sequences);
+    for (int i = 0; cache->rigs && i < cache->rig_count; i++) {
+        free(cache->rigs[i].parents);
+        free(cache->rigs[i].defaults);
+        free(cache->rigs[i].inverse_binds);
+    }
+    free(cache->rigs);
+    for (int i = 0; cache->clips && i < cache->clip_count; i++) {
+        AnimSkeletalClip* clip = &cache->clips[i];
+        int channels = clip->bone_channel_count + clip->alpha_channel_count;
+        for (int c = 0; clip->channels && c < channels; c++)
+            free(clip->channels[c].codes);
+        free(clip->channels);
+    }
+    free(cache->clips);
     free(cache);
 }
 

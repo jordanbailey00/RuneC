@@ -11,12 +11,17 @@ from pathlib import Path
 
 LEGACY_MAGIC = 0x414E494D
 ANM2_MAGIC = b"ANM2"
-ANM2_VERSIONS = (2, 3)
+ANM2_VERSIONS = (2, 3, 4)
+ANIM_FLAG_SKELETAL = 1 << 2
+SKELETAL_SAMPLES = 1
 
 
 @dataclass
 class AnimSummary:
     version: int
+    skeletal_sequence_count: int = 0
+    skeletal_clip_count: int = 0
+    skeletal_rig_count: int = 0
     flags: int = 0
     framebase_count: int = 0
     sequence_count: int = 0
@@ -99,6 +104,13 @@ def parse_anims(path: Path) -> AnimSummary:
         interleave_count = r.read_u8()
         r.skip(interleave_count)
         r.skip(5 if summary.version >= 3 else 1)
+        if summary.version >= 4:
+            clip_id = struct.unpack("<i", r.data[r.off:r.off + 4])[0]
+            r.skip(4)
+            if clip_id >= 0:
+                summary.skeletal_sequence_count += 1
+                r.skip(4)  # maya start, end
+                r.skip(r.read_u8())  # bone mask
         for _ in range(frame_count):
             r.skip(4)
             transform_count = r.read_u8()
@@ -110,10 +122,35 @@ def parse_anims(path: Path) -> AnimSummary:
             f"{path}: frame count mismatch header={summary.sequence_frame_count} "
             f"parsed={read_sequence_frames}"
         )
+    if summary.version >= 4 and summary.flags & ANIM_FLAG_SKELETAL:
+        skip_skeletal_sections(r, summary)
     if r.off != len(r.data):
         raise ValueError(f"{path}: {len(r.data) - r.off} trailing bytes")
     summary.sequence_frame_count = read_sequence_frames
     return summary
+
+
+def skip_skeletal_sections(r: Reader, summary: AnimSummary) -> None:
+    """Walks the v4 rigs and clips (export_animations._write_skeletal_sections)."""
+    summary.skeletal_rig_count = r.read_u32()
+    summary.skeletal_clip_count = r.read_u32()
+    for _ in range(summary.skeletal_rig_count):
+        r.skip(4)  # base id, bone count
+        bones = struct.unpack("<H", r.data[r.off - 2:r.off])[0]
+        poses = r.read_u8()
+        r.skip(bones * (2 + poses * 21 * 4))
+    for _ in range(summary.skeletal_clip_count):
+        r.skip(7)  # clip id, base id, pose
+        frames = struct.unpack("<H", r.data[r.off:r.off + 2])[0]
+        r.skip(2)
+        channels = sum(struct.unpack("<HH", r.data[r.off:r.off + 4]))
+        r.skip(4)
+        for _ in range(channels):
+            r.skip(3)
+            encoding = r.read_u8()
+            r.skip(8)
+            if encoding == SKELETAL_SAMPLES:
+                r.skip(frames * 2)
 
 
 def main() -> None:
@@ -136,7 +173,9 @@ def main() -> None:
     print(
         f"{args.file}: ANM{summary.version} flags=0x{summary.flags:08X} "
         f"framebases={summary.framebase_count} sequences={summary.sequence_count} "
-        f"sequence_frames={summary.sequence_frame_count}"
+        f"sequence_frames={summary.sequence_frame_count} "
+        f"skeletal_sequences={summary.skeletal_sequence_count} "
+        f"clips={summary.skeletal_clip_count} rigs={summary.skeletal_rig_count}"
     )
 
 

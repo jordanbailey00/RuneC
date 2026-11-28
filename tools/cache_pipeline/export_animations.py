@@ -48,6 +48,13 @@ from rc_cache import (
     load_required_frames,
     read_config_group,
 )
+from rc_cache.skeletal import (
+    INDEX_ANIMAYAS,
+    SkeletalClip,
+    SkeletalRig,
+    decode_skeletal_clip,
+    decode_skeletal_rig,
+)
 
 CONFIG_ARCHIVE = 2
 FRAME_CACHE_INDEX = 2  # cache index for animation frame archives (317)
@@ -413,10 +420,13 @@ def _parse_sequence(seq_id: int, data: bytes) -> SequenceDef | None:
 
 ANIM_MAGIC = 0x414E494D  # legacy v1 wrote this little-endian, producing bytes "MINA"
 ANIM2_MAGIC = b"ANM2"
-ANIM_FORMAT_VERSION = 3
+ANIM_FORMAT_VERSION = 4
 ANIM_HEADER_SIZE = 24
 ANIM_FLAG_NORMAL_FRAMES = 1 << 0
 ANIM_FLAG_PRESENTATION_METADATA_OMITTED = 1 << 1
+ANIM_FLAG_SKELETAL = 1 << 2
+SKELETAL_CONSTANT = 0
+SKELETAL_SAMPLES = 1
 
 
 @dataclass
@@ -424,7 +434,118 @@ class AnimationWriteStats:
     framebase_count: int = 0
     sequence_count: int = 0
     sequence_frame_count: int = 0
+    skeletal_sequence_count: int = 0
+    skeletal_clip_count: int = 0
+    skeletal_rig_count: int = 0
     skipped_missing_frames: list[int] = field(default_factory=list)
+
+
+@dataclass
+class SkeletalExport:
+    """The rigs and clips the exported skeletal sequences play.
+
+    `frames[clip_id]` is how many cycles of the clip any exported sequence
+    reaches (its largest `anim_maya_end`); only those are sampled.
+    """
+
+    rigs: dict[int, SkeletalRig] = field(default_factory=dict)
+    clips: dict[int, SkeletalClip] = field(default_factory=dict)
+    frames: dict[int, int] = field(default_factory=dict)
+    framebases: dict[int, FrameBaseDef] = field(default_factory=dict)
+
+
+def _is_skeletal(seq) -> bool:
+    return getattr(seq, "anim_maya_id", -1) >= 0
+
+
+def load_skeletal_export(store: RcCacheStore, sequences: dict, seq_ids: set[int]) -> SkeletalExport:
+    """Decode the clips and rigs behind the skeletal sequences in seq_ids."""
+    export = SkeletalExport()
+    groups: dict[int, dict[int, bytes]] = {}
+    for seq_id in sorted(seq_ids):
+        seq = sequences.get(seq_id)
+        if seq is None or not _is_skeletal(seq):
+            continue
+        clip_id = seq.anim_maya_id
+        end = max(1, seq.anim_maya_end)
+        if clip_id in export.clips:
+            export.frames[clip_id] = max(export.frames[clip_id], end)
+            continue
+        group = clip_id >> 16
+        if group not in groups:
+            try:
+                groups[group] = store.read_group(INDEX_ANIMAYAS, group)
+            except (KeyError, FileNotFoundError):
+                groups[group] = {}
+        data = groups[group].get(clip_id & 0xFFFF)
+        if data is None:
+            continue
+        clip = decode_skeletal_clip(clip_id, data)
+        if clip.base_id not in export.rigs:
+            raw = store.read_container(MODERN_FRAMEBASE_INDEX, clip.base_id)
+            rig = decode_skeletal_rig(clip.base_id, raw) if raw else None
+            if rig is None or clip.pose_id >= rig.pose_count:
+                continue
+            export.rigs[clip.base_id] = rig
+            export.framebases[clip.base_id] = parse_modern_framebase(clip.base_id, raw)
+        export.clips[clip_id] = clip
+        export.frames[clip_id] = end
+    return export
+
+
+def _quantize(values: list[float]) -> tuple[int, float, float, list[int]]:
+    """(encoding, base, step, codes): base + code * step reproduces a value."""
+    lo = min(values)
+    hi = max(values)
+    if lo == hi:
+        return SKELETAL_CONSTANT, lo, 0.0, []
+    step = (hi - lo) / 65535.0
+    return SKELETAL_SAMPLES, lo, step, [
+        max(0, min(65535, int(round((v - lo) / step)))) for v in values]
+
+
+def _write_skeletal_sections(f, skeletal: SkeletalExport, clip_ids: list[int]) -> None:
+    """Rigs, then clips, after the sequences (format v4, ANIM_FLAG_SKELETAL).
+
+    rig:  u16 base_id, u16 bone_count, u8 pose_count, then per bone
+          i16 parent and per pose 9 f32 bind defaults (rotation, translation,
+          scale x/y/z) and 12 f32 of the inverse model bind (3x4,
+          column-major).
+    clip: u32 clip_id, u16 base_id, u8 pose_id, u16 frame_count,
+          u16 bone_channels, u16 alpha_channels, then each channel:
+          u16 bone (or framemap slot), u8 channel (0-8; 0 for alpha),
+          u8 encoding, f32 base, f32 step, and for encoding 1 frame_count
+          u16 codes (value = base + code * step).
+    """
+    rig_ids = sorted({skeletal.clips[c].base_id for c in clip_ids})
+    f.write(struct.pack("<II", len(rig_ids), len(clip_ids)))
+    for base_id in rig_ids:
+        rig = skeletal.rigs[base_id]
+        f.write(struct.pack("<HHB", base_id, len(rig.bones), rig.pose_count))
+        defaults = [rig.bind_defaults(p) for p in range(rig.pose_count)]
+        inverses = [rig.inverse_binds(p) for p in range(rig.pose_count)]
+        for b, bone in enumerate(rig.bones):
+            f.write(struct.pack("<h", bone.parent))
+            for p in range(rig.pose_count):
+                f.write(struct.pack("<9f", *defaults[p][b]))
+                inv = inverses[p][b]
+                f.write(struct.pack("<12f", inv[0], inv[1], inv[2], inv[4], inv[5], inv[6],
+                                    inv[8], inv[9], inv[10], inv[12], inv[13], inv[14]))
+    for clip_id in clip_ids:
+        clip = skeletal.clips[clip_id]
+        frames = skeletal.frames[clip_id]
+        bone_channels = [(bone, slot, curve)
+                         for bone, slots in sorted(clip.bone_curves.items())
+                         for slot, curve in sorted(slots.items())]
+        alpha_channels = [(group, 0, curve)
+                          for group, curve in sorted(clip.alpha_curves.items())]
+        f.write(struct.pack("<IHBHHH", clip_id, clip.base_id, clip.pose_id, frames,
+                            len(bone_channels), len(alpha_channels)))
+        for index, slot, curve in bone_channels + alpha_channels:
+            encoding, base, step, codes = _quantize(curve.samples(frames))
+            f.write(struct.pack("<HBBff", index, slot, encoding, base, step))
+            if encoding == SKELETAL_SAMPLES:
+                f.write(struct.pack(f"<{frames}H", *codes))
 
 
 def _as_i8(value: int) -> int:
@@ -437,15 +558,19 @@ def write_animations_binary(
     all_frames: dict[int, dict[int, FrameDef]],
     sequences: dict[int, SequenceDef],
     needed_seq_ids: set[int],
+    skeletal: SkeletalExport | None = None,
 ) -> AnimationWriteStats:
     """Write animation data to .anims binary format.
 
     Only exports sequences in needed_seq_ids and their referenced framebases/frames.
+    A skeletal sequence is written with no frames and its clip id; the rigs
+    and sampled clips follow the sequences (ANIM_FLAG_SKELETAL, see
+    _write_skeletal_sections). Its framemap is kept for alpha channels.
 
     Binary layout:
       header:
         char[4] magic ("ANM2")
-        uint16  version (=3)
+        uint16  version (=4)
         uint16  header_size
         uint32  framebase_count
         uint32  sequence_count
@@ -468,6 +593,10 @@ def write_animations_binary(
           uint8  interleave_count (0 if none)
           uint8[interleave_count] interleave_order
           int8   walk_flag (-1=default, 0=stall movement during anim)
+          uint16 left_hand_item, right_hand_item (0xFFFF = keep the hand)
+          int32  clip_id (-1 = classic frames), then for a clip:
+                 uint16 maya_start, uint16 maya_end, uint8 mask_bytes
+                 (0 or 32), mask (bit b set: bone b plays the movement)
           for each frame in sequence:
             uint16 delay (game ticks)
             uint16 framebase_id
@@ -484,9 +613,20 @@ def write_animations_binary(
     needed_bases: set[int] = set()
     valid_seqs: list[SequenceDef] = []
     stats = AnimationWriteStats()
+    skeletal_clip_ids: set[int] = set()
     for seq_id in sorted(needed_seq_ids):
         seq = sequences.get(seq_id)
         if seq is None:
+            continue
+
+        if _is_skeletal(seq):
+            clip = skeletal.clips.get(seq.anim_maya_id) if skeletal else None
+            if clip is None:
+                stats.skipped_missing_frames.append(seq_id)
+                continue
+            skeletal_clip_ids.add(seq.anim_maya_id)
+            needed_bases.add(clip.base_id)
+            valid_seqs.append(seq)
             continue
 
         # check all frames exist
@@ -510,11 +650,21 @@ def write_animations_binary(
             stats.skipped_missing_frames.append(seq_id)
 
     # remap framebase IDs to compact indices
+    if skeletal:
+        framebases = {**skeletal.framebases, **framebases}
     sorted_bases = sorted(needed_bases)
-    sequence_frame_count = sum(seq.frame_count for seq in valid_seqs)
+    sequence_frame_count = sum(0 if _is_skeletal(seq) else seq.frame_count
+                               for seq in valid_seqs)
+    clip_ids = sorted(skeletal_clip_ids)
+    flags = ANIM_FLAG_NORMAL_FRAMES | ANIM_FLAG_PRESENTATION_METADATA_OMITTED
+    if clip_ids:
+        flags |= ANIM_FLAG_SKELETAL
     stats.framebase_count = len(sorted_bases)
     stats.sequence_count = len(valid_seqs)
     stats.sequence_frame_count = sequence_frame_count
+    stats.skeletal_sequence_count = sum(1 for seq in valid_seqs if _is_skeletal(seq))
+    stats.skeletal_clip_count = len(clip_ids)
+    stats.skeletal_rig_count = len({skeletal.clips[c].base_id for c in clip_ids})
 
     with open(output_path, "wb") as f:
         f.write(ANIM2_MAGIC)
@@ -524,8 +674,7 @@ def write_animations_binary(
                             len(sorted_bases),
                             len(valid_seqs),
                             sequence_frame_count,
-                            ANIM_FLAG_NORMAL_FRAMES
-                            | ANIM_FLAG_PRESENTATION_METADATA_OMITTED))
+                            flags))
 
         # framebases section
         for base_id in sorted_bases:
@@ -541,8 +690,9 @@ def write_animations_binary(
 
         # sequences section
         for seq in valid_seqs:
+            skeletal_seq = _is_skeletal(seq)
             f.write(struct.pack("<H", seq.seq_id))
-            f.write(struct.pack("<H", seq.frame_count))
+            f.write(struct.pack("<H", 0 if skeletal_seq else seq.frame_count))
 
             il = seq.interleave_order
             f.write(struct.pack("B", len(il)))
@@ -555,6 +705,21 @@ def write_animations_binary(
             # What the hands hold while this plays; 0xFFFF leaves them alone.
             f.write(struct.pack("<HH", seq.left_hand_item & 0xFFFF,
                                 seq.right_hand_item & 0xFFFF))
+            if not skeletal_seq:
+                f.write(struct.pack("<i", -1))
+            else:
+                f.write(struct.pack("<iHH", seq.anim_maya_id, seq.anim_maya_start,
+                                    seq.anim_maya_end))
+                masks = [m for m in seq.anim_maya_masks if 0 <= m < 256]
+                if masks:
+                    bits = bytearray(32)
+                    for m in masks:
+                        bits[m >> 3] |= 1 << (m & 7)
+                    f.write(struct.pack("B", 32))
+                    f.write(bytes(bits))
+                else:
+                    f.write(struct.pack("B", 0))
+                continue
 
             for i in range(seq.frame_count):
                 delay = seq.frame_delays[i]
@@ -580,12 +745,20 @@ def write_animations_binary(
                     f.write(struct.pack("<h", frame.dy[j]))
                     f.write(struct.pack("<h", frame.dz[j]))
 
+        if clip_ids:
+            _write_skeletal_sections(f, skeletal, clip_ids)
+
     file_size = output_path.stat().st_size
     print(f"\nwrote {file_size:,} bytes to {output_path}")
     print(
         f"  ANM2 v{ANIM_FORMAT_VERSION}: {len(sorted_bases)} framebases, "
         f"{len(valid_seqs)} sequences, {sequence_frame_count} sequence frames"
     )
+    if clip_ids:
+        print(
+            f"  skeletal: {stats.skeletal_sequence_count} sequences, "
+            f"{stats.skeletal_clip_count} clips, {stats.skeletal_rig_count} rigs"
+        )
     if stats.skipped_missing_frames:
         print(
             f"  warning: skipped {len(stats.skipped_missing_frames)} sequences "
@@ -848,7 +1021,11 @@ def export_animations_from_modern_cache(
         f"({sum(len(v) for v in all_frames.values())} total frames), {errors} errors"
     )
 
-    return write_animations_binary(output_path, framebases, all_frames, sequences, available)
+    skeletal = load_skeletal_export(modern_store, sequences, available)
+    print(f"  loaded {len(skeletal.clips)} skeletal clips on {len(skeletal.rigs)} rigs")
+
+    return write_animations_binary(output_path, framebases, all_frames, sequences, available,
+                                   skeletal=skeletal)
 
 
 def read_spotanim_sequence_ids(path: Path) -> set[int]:

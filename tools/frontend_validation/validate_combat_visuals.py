@@ -31,7 +31,7 @@ MDL2_MAGIC = 0x4D444C32
 MDL3_MAGIC = 0x4D444C33
 ANIM_LEGACY_MAGIC = 0x414E494D
 ANIM2_MAGIC = 0x324D4E41
-ANIM_FORMAT_VERSIONS = (2, 3)
+ANIM_FORMAT_VERSIONS = (2, 3, 4)
 ANIM_HEADER_SIZE_V2 = 24
 MODEL_ID_SPOTANIM_BASE = 0xA2000000
 
@@ -222,6 +222,10 @@ class BinaryReader:
         self.pos += 4
         return value
 
+    def read_i32(self) -> int:
+        value = self.read_u32()
+        return value - (1 << 32) if value >= (1 << 31) else value
+
     def skip(self, count: int) -> None:
         self.need(count)
         self.pos += count
@@ -341,6 +345,7 @@ def read_anim_sequence_ids(path: Path) -> set[int]:
     reader = BinaryReader(path.read_bytes(), path)
     magic = reader.read_u32()
     hand_items_size = 0
+    clip_fields = False
     if magic == ANIM2_MAGIC:
         version = reader.read_u16()
         header_size = reader.read_u16()
@@ -348,6 +353,7 @@ def read_anim_sequence_ids(path: Path) -> set[int]:
             raise ValueError(f"unsupported ANM2 header in {path}")
         if version >= 3:
             hand_items_size = 4
+        clip_fields = version >= 4
         base_count = reader.read_u32()
         seq_count = reader.read_u32()
         declared_frames = reader.read_u32()
@@ -379,6 +385,9 @@ def read_anim_sequence_ids(path: Path) -> set[int]:
         reader.skip(interleave_count)
         reader.read_i8()
         reader.skip(hand_items_size)
+        if clip_fields and reader.read_i32() >= 0:
+            reader.skip(4)  # maya start, end
+            reader.skip(reader.read_u8())  # bone mask
         for _frame in range(frame_count):
             reader.read_u16()
             reader.read_u16()

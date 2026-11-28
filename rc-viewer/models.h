@@ -27,6 +27,7 @@
 #define MUV1_MAGIC 0x3156554D
 #define MFA1_MAGIC 0x3141464D
 #define MOF1_MAGIC 0x31464F4D
+#define MSK1_MAGIC 0x314B534D
 #define MODEL_ID_INDEX_MAX 20000
 
 typedef struct {
@@ -59,6 +60,12 @@ typedef struct {
     uint8_t *face_alphas;
     uint8_t *face_skins;
     float *face_offsets;  // stacked-face offsets (MOF1), NULL when none
+    // Skeletal weights (MSK1), NULL when none: base vertex v's bones and
+    // 0-255 weights are skin_bones/skin_weights[skin_offsets[v]
+    // .. skin_offsets[v + 1]).
+    uint32_t *skin_offsets;
+    uint8_t *skin_bones;
+    uint8_t *skin_weights;
     ModelFaceUvInfo *face_uvs;
     int base_vert_count;
     int face_count;
@@ -652,6 +659,9 @@ static ModelSet *models_load_filtered_with_shared_atlas(
         uint8_t *face_alphas = NULL;
         uint8_t *face_skins = NULL;
         float *face_offsets = NULL;
+        uint32_t *skin_offsets = NULL;
+        uint8_t *skin_bones = NULL;
+        uint8_t *skin_weights = NULL;
         long next_off = (m + 1 < count) ? (long)offsets[m + 1] : model_file_end;
         while (1) {
             long opt_pos = ftell(f);
@@ -745,6 +755,56 @@ static ModelSet *models_load_filtered_with_shared_atlas(
                     }
                 }
                 continue;
+            } else if (opt_magic == MSK1_MAGIC && !skin_offsets
+                    && (long)opt_count * 4 <= next_off - opt_pos - 8) {
+                // Entries come grouped by vertex in vertex order.
+                skin_offsets = calloc((size_t)bvc + 1, sizeof(*skin_offsets));
+                skin_bones = malloc(opt_count > 0 ? opt_count : 1);
+                skin_weights = malloc(opt_count > 0 ? opt_count : 1);
+                if (!skin_offsets || !skin_bones || !skin_weights) {
+                    free(skin_offsets);
+                    free(skin_bones);
+                    free(skin_weights);
+                    free(face_offsets);
+                    free(face_alphas);
+                    free(face_skins);
+                    free(face_uvs);
+                    free(offsets);
+                    rc_asset_close(f);
+                    models_free(set);
+                    return NULL;
+                }
+                int ok = 1;
+                uint32_t last_vertex = 0;
+                for (uint32_t i = 0; i < opt_count && ok; i++) {
+                    uint16_t vertex = 0;
+                    uint8_t bone = 0, weight = 0;
+                    ok = rc_read_exact(f, &vertex, sizeof(vertex), 1, path,
+                                       "model skin vertex")
+                        && rc_read_exact(f, &bone, sizeof(bone), 1, path,
+                                         "model skin bone")
+                        && rc_read_exact(f, &weight, sizeof(weight), 1, path,
+                                         "model skin weight")
+                        && vertex < bvc && vertex >= last_vertex;
+                    if (!ok) break;
+                    last_vertex = vertex;
+                    skin_bones[i] = bone;
+                    skin_weights[i] = weight;
+                    skin_offsets[vertex + 1]++;
+                }
+                if (!ok) {
+                    free(skin_offsets);
+                    free(skin_bones);
+                    free(skin_weights);
+                    skin_offsets = NULL;
+                    skin_bones = NULL;
+                    skin_weights = NULL;
+                    fseek(f, opt_pos, SEEK_SET);
+                    break;
+                }
+                for (uint32_t v = 0; v < bvc; v++)
+                    skin_offsets[v + 1] += skin_offsets[v];
+                continue;
             } else if (opt_magic == MOF1_MAGIC && opt_count <= (uint32_t)tc
                     && !face_offsets) {
                 face_offsets = calloc(tc > 0 ? tc : 1, sizeof(*face_offsets));
@@ -752,6 +812,9 @@ static ModelSet *models_load_filtered_with_shared_atlas(
                     free(face_alphas);
                     free(face_skins);
                     free(face_uvs);
+                    free(skin_offsets);
+                    free(skin_bones);
+                    free(skin_weights);
                     free(offsets);
                     rc_asset_close(f);
                     models_free(set);
@@ -770,6 +833,9 @@ static ModelSet *models_load_filtered_with_shared_atlas(
                         free(face_alphas);
                         free(face_skins);
                         free(face_uvs);
+                        free(skin_offsets);
+                        free(skin_bones);
+                        free(skin_weights);
                         free(offsets);
                         rc_asset_close(f);
                         models_free(set);
@@ -794,6 +860,8 @@ static ModelSet *models_load_filtered_with_shared_atlas(
             .base_verts = bv, .vertex_skins = skins, .face_indices = fi,
             .face_priorities = pri, .face_alphas = face_alphas,
             .face_skins = face_skins, .face_offsets = face_offsets,
+            .skin_offsets = skin_offsets, .skin_bones = skin_bones,
+            .skin_weights = skin_weights,
             .face_uvs = face_uvs,
             .base_vert_count = (int)bvc, .face_count = tc,
         };
@@ -882,6 +950,9 @@ static void models_free(ModelSet *set) {
             free(set->entries[i].face_alphas);
             free(set->entries[i].face_skins);
             free(set->entries[i].face_offsets);
+            free(set->entries[i].skin_offsets);
+            free(set->entries[i].skin_bones);
+            free(set->entries[i].skin_weights);
             free(set->entries[i].face_uvs);
         }
     }

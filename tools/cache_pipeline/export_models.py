@@ -793,6 +793,9 @@ class ModelData:
     tex_v: list[int] = field(default_factory=list)
     tex_w: list[int] = field(default_factory=list)
     tex_face_count: int = 0
+    # Skeletal weights per vertex: (bone, weight 0-255) pairs; empty when the
+    # model has none. A vertex with no pairs is never moved by bones.
+    animaya: list[list[tuple[int, int]]] = field(default_factory=list)
 
 
 def _read_ubyte(data: bytes, offset: int) -> int:
@@ -915,6 +918,28 @@ def _decode_vertex_skins(
     if has_skins == 1:
         return [_read_ubyte(data, offset + i) for i in range(count)]
     return [0] * count
+
+
+def _decode_animaya(
+    data: bytes, offset: int, count: int, has_animaya: int,
+) -> list[list[tuple[int, int]]]:
+    """Read per-vertex skeletal weights, stored right after the vertex skins.
+
+    Each vertex: u8 count, then count x (u8 bone, u8 weight).
+    """
+    if has_animaya != 1:
+        return []
+    out: list[list[tuple[int, int]]] = []
+    pos = offset
+    for _ in range(count):
+        n = data[pos]
+        pos += 1
+        pairs = []
+        for _ in range(n):
+            pairs.append((data[pos], data[pos + 1]))
+            pos += 2
+        out.append(pairs)
+    return out
 
 
 def _decode_face_priorities(
@@ -1209,6 +1234,7 @@ def _decode_type2(model_id: int, data: bytes) -> ModelData | None:
     alphas = _decode_face_alphas(data, var30, var10, var14)
     face_skins = _decode_face_skins(data, var27, var10, var15)
     vertex_skins = _decode_vertex_skins(data, var29, var9, var16)
+    animaya = _decode_animaya(data, var29 + (var9 if var16 == 1 else 0), var9, var17)
 
     return ModelData(
         model_id=model_id,
@@ -1223,6 +1249,7 @@ def _decode_type2(model_id: int, data: bytes) -> ModelData | None:
         face_skins=face_skins,
         face_render_types=face_render_types,
         vertex_skins=vertex_skins,
+        animaya=animaya,
         face_tex_coords=face_tex_coords,
         tex_u=tex_u,
         tex_v=tex_v,
@@ -1585,6 +1612,7 @@ def _decode_type3(model_id: int, data: bytes) -> ModelData | None:
     alphas = _decode_face_alphas(data, var34, var10, var14)
     face_skins = _decode_face_skins(data, var32, var10, var15)
     vertex_skins = _decode_vertex_skins(data, var33, var9, var17)
+    animaya = _decode_animaya(data, var33 + (var9 if var17 == 1 else 0), var9, var18)
 
     return ModelData(
         model_id=model_id,
@@ -1599,6 +1627,7 @@ def _decode_type3(model_id: int, data: bytes) -> ModelData | None:
         face_skins=face_skins,
         face_render_types=face_render_types,
         vertex_skins=vertex_skins,
+        animaya=animaya,
         face_tex_coords=face_tex_coords,
         tex_u=tex_u,
         tex_v=tex_v,
@@ -1674,6 +1703,7 @@ MDL3_MAGIC = 0x4D444C33  # "MDL3" (v3, MDL2 + expanded texcoords)
 MUV1_MAGIC = 0x3156554D  # "MUV1" optional dynamic texture projection block
 MFA1_MAGIC = 0x3141464D  # "MFA1" optional face-alpha animation block
 MOF1_MAGIC = 0x31464F4D  # "MOF1" optional stacked-face offset block
+MSK1_MAGIC = 0x314B534D  # "MSK1" optional skeletal weight block
 
 
 def _merge_models(models: list[ModelData]) -> ModelData:
@@ -1687,6 +1717,7 @@ def _merge_models(models: list[ModelData]) -> ModelData:
     vert_offset = 0
     tex_offset = 0
     has_face_skins = any(md.face_skins for md in models)
+    has_animaya = any(md.animaya for md in models)
     for md in models:
         merged.vertices_x.extend(md.vertices_x)
         merged.vertices_y.extend(md.vertices_y)
@@ -1727,6 +1758,10 @@ def _merge_models(models: list[ModelData]) -> ModelData:
         merged.tex_v.extend(v + vert_offset for v in md.tex_v)
         merged.tex_w.extend(w + vert_offset for w in md.tex_w)
         merged.vertex_skins.extend(md.vertex_skins)
+        if has_animaya:
+            merged.animaya.extend(
+                md.animaya if len(md.animaya) == md.vertex_count
+                else [[] for _ in range(md.vertex_count)])
 
         vert_offset += md.vertex_count
         tex_offset += md.tex_face_count
@@ -1749,6 +1784,8 @@ def weld_model(model: ModelData) -> ModelData:
     y: list[int] = []
     z: list[int] = []
     skins: list[int] = []
+    weights: list[list[tuple[int, int]]] = []
+    has_animaya = len(model.animaya) == model.vertex_count and model.vertex_count > 0
 
     def weld(vertex: int) -> int:
         key = (model.vertices_x[vertex], model.vertices_y[vertex],
@@ -1759,6 +1796,8 @@ def weld_model(model: ModelData) -> ModelData:
             y.append(key[1])
             z.append(key[2])
             skins.append(model.vertex_skins[vertex])
+            if has_animaya:
+                weights.append(model.animaya[vertex])
         return index[key]
 
     face_a, face_b, face_c = [], [], []
@@ -1773,6 +1812,7 @@ def weld_model(model: ModelData) -> ModelData:
     model.tex_u, model.tex_v, model.tex_w = tex_u, tex_v, tex_w
     model.vertices_x, model.vertices_y, model.vertices_z = x, y, z
     model.vertex_skins = skins
+    model.animaya = weights
     model.vertex_count = len(x)
     return model
 
@@ -2410,6 +2450,9 @@ def write_models_binary(
       optional blocks:
         "MUV1" texture projection metadata (MDL3)
         "MFA1" face alpha + face skin metadata for transform type 5
+        "MSK1" skeletal weights: uint32 count, then count x (uint16
+               base vertex, uint8 bone, uint8 weight 0-255), grouped by
+               vertex in vertex order
         "MOF1" stacked-face offsets (overlay_face_offsets), always last:
                uint32 count, then count x (uint16 face, uint16 pad,
                float offset). They are baked into expanded_verts; the
@@ -2566,6 +2609,15 @@ def write_models_binary(
                         if i < len(model.face_skins) else 0
                     )
                     f.write(struct.pack("<BBH", alpha & 0xFF, skin & 0xFF, 0))
+
+            skin = [(v, bone, weight)
+                    for v, pairs in enumerate(model.animaya)
+                    if v < model.vertex_count
+                    for bone, weight in pairs]
+            if skin:
+                f.write(struct.pack("<II", MSK1_MAGIC, len(skin)))
+                for v, bone, weight in skin:
+                    f.write(struct.pack("<HBB", v, bone & 0xFF, weight & 0xFF))
 
             stacked = [(fi, offset) for fi, offset in enumerate(face_offsets or ())
                        if offset > 0.0]

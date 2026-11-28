@@ -26,6 +26,8 @@ add_test(NAME test_gear_tables
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_gear_tables.py)
 add_test(NAME test_npc_model_labels
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_npc_model_labels.py)
+add_test(NAME test_skeletal_animation
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_skeletal_animation.py)
 add_test(NAME test_storage_policy
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_storage_policy.py)
 

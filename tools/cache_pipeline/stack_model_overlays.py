@@ -30,6 +30,7 @@ from export_models import (  # noqa: E402
     MDL3_MAGIC,
     MFA1_MAGIC,
     MOF1_MAGIC,
+    MSK1_MAGIC,
     MUV1_MAGIC,
     ModelData,
     overlay_face_offsets,
@@ -39,6 +40,7 @@ BLOCK_ITEM_BYTES = {
     MUV1_MAGIC: struct.calcsize("<BxxxHHHfffff"),
     MFA1_MAGIC: struct.calcsize("<BBH"),
     MOF1_MAGIC: struct.calcsize("<HHf"),
+    MSK1_MAGIC: struct.calcsize("<HBB"),
 }
 
 

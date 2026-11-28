@@ -1,5 +1,6 @@
 #include "../rc-viewer/anims.h"
 #include <assert.h>
+#include <unistd.h>
 
 static int near(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
@@ -92,8 +93,112 @@ static void test_sequences_carry_hand_items(AnimCache *all) {
     assert(bow->right_hand_item == -1 && bow->left_hand_item == -1);
 }
 
+// Little-endian writers for the hand-built v4 file below.
+static void put_u8(FILE *f, unsigned v) { fputc((int)(v & 0xFF), f); }
+static void put_u16(FILE *f, unsigned v) { put_u8(f, v); put_u8(f, v >> 8); }
+static void put_u32(FILE *f, uint32_t v) { put_u16(f, v & 0xFFFF); put_u16(f, v >> 16); }
+static void put_f32(FILE *f, float v) { uint32_t b; memcpy(&b, &v, 4); put_u32(f, b); }
+
+// A two-bone rig (root at the origin, child 100 up its x axis) with two
+// skeletal sequences: 900 turns the child a quarter about z over the first
+// cycle and fades slot 0's faces; 901 (the movement) leaves it straight.
+// 900's mask hands bone 1 to the movement.
+static const char *write_skeletal_file(void) {
+    static char path[] = "/tmp/runec_skeletal_test_XXXXXX";
+    int fd = mkstemp(path);
+    assert(fd >= 0);
+    FILE *f = fdopen(fd, "wb");
+    assert(f);
+    fwrite("ANM2", 1, 4, f);
+    put_u16(f, 4); put_u16(f, 24);
+    put_u32(f, 1); put_u32(f, 2); put_u32(f, 0); put_u32(f, 7);
+    put_u16(f, 5); put_u8(f, 1); put_u8(f, 5); put_u8(f, 1); put_u8(f, 3);  // framemap 5
+    for (int s = 0; s < 2; s++) {
+        put_u16(f, 900 + s); put_u16(f, 0); put_u8(f, 0); put_u8(f, 0xFF);
+        put_u16(f, 0xFFFF); put_u16(f, 0xFFFF);
+        put_u32(f, s ? 0x20000u : 0x10000u); put_u16(f, 0); put_u16(f, 2);
+        if (s) {
+            put_u8(f, 0);
+        } else {
+            put_u8(f, 32);
+            for (int b = 0; b < 32; b++) put_u8(f, b == 0 ? 0x02 : 0);
+        }
+    }
+    put_u32(f, 1); put_u32(f, 2);
+    put_u16(f, 5); put_u16(f, 2); put_u8(f, 1);
+    for (int b = 0; b < 2; b++) {
+        float defaults[9] = {0, 0, 0, b ? 100.0f : 0, 0, 0, 1, 1, 1};
+        float inverse[12] = {1, 0, 0, 0, 1, 0, 0, 0, 1, b ? -100.0f : 0, 0, 0};
+        put_u16(f, (unsigned)(b ? 0 : 0xFFFF));
+        for (int k = 0; k < 9; k++) put_f32(f, defaults[k]);
+        for (int k = 0; k < 12; k++) put_f32(f, inverse[k]);
+    }
+    // clip 0x10000: child rotation z 0 then pi/2; slot 0 alpha +0.5
+    put_u32(f, 0x10000u); put_u16(f, 5); put_u8(f, 0); put_u16(f, 2);
+    put_u16(f, 1); put_u16(f, 1);
+    put_u16(f, 1); put_u8(f, 2); put_u8(f, 1); put_f32(f, 0.0f);
+    put_f32(f, 1.5707964f / 65535.0f); put_u16(f, 0); put_u16(f, 65535);
+    put_u16(f, 0); put_u8(f, 0); put_u8(f, 0); put_f32(f, 0.5f); put_f32(f, 0.0f);
+    // clip 0x20000: nothing animated
+    put_u32(f, 0x20000u); put_u16(f, 5); put_u8(f, 0); put_u16(f, 2);
+    put_u16(f, 0); put_u16(f, 0);
+    fclose(f);
+    return path;
+}
+
+static void test_skeletal_sequences_skin_models(void) {
+    const char *path = write_skeletal_file();
+    AnimCache *cache = anim_cache_load(path);
+    remove(path);
+    assert(cache && cache->rig_count == 1 && cache->clip_count == 2);
+    AnimSequence *action = anim_get_sequence(cache, 900);
+    AnimSequence *walk = anim_get_sequence(cache, 901);
+    assert(action && action->clip && action->frame_count == 2);
+    assert(action->frames[1].delay == 1 && action->frames[1].frame.framebase_id == 0xFFFF);
+    assert(walk && walk->clip && !walk->maya_mask);
+    assert(anim_sequence_game_ticks(action) == 1);
+
+    // Vertex 0 rides the child fully, vertex 1 half, vertex 2 the root.
+    int16_t base[] = {200, 0, 0, 200, 0, 0, 50, -5, 7};
+    uint8_t labels[] = {0, 0, 0};
+    uint8_t face_skins[] = {3, 1};
+    uint8_t face_alphas[] = {10, 0};
+    uint32_t offsets[] = {0, 1, 2, 3};
+    uint8_t bones[] = {1, 1, 0};
+    uint8_t weights[] = {255, 128, 255};
+    AnimModelState *state = anim_model_state_create_with_faces(labels, 3, face_skins, 2, face_alphas);
+    assert(state);
+    const AnimFrameBase *fb = anim_get_framebase(cache, 5);
+    assert(fb);
+
+    // Without weights the model keeps its base pose.
+    assert(anim_apply_skeletal(state, base, fb, action, 1, NULL, 0));
+    assert(state->verts[0] == 200 && state->verts[1] == 0);
+
+    anim_model_state_set_skin(state, offsets, bones, weights);
+    assert(anim_apply_skeletal(state, base, fb, action, 0, NULL, 0));
+    assert(state->verts[0] == 200 && state->verts[1] == 0 && state->verts[2] == 0);
+    assert(state->face_alphas[0] == 10 + 127 && state->face_alphas[1] == 0);
+
+    // A quarter turn about the child: (200, 0, 0) becomes (100, 100, 0) in
+    // the rig's Y-up space, (100, -100, 0) in model space.
+    assert(anim_apply_skeletal(state, base, fb, action, 1, NULL, 0));
+    assert(state->verts[0] == 100 && state->verts[1] == -100 && state->verts[2] == 0);
+    assert(state->verts[3] == 50 && state->verts[4] == -50);  // half of it
+    assert(state->verts[6] == 50 && state->verts[7] == -5 && state->verts[8] == 7);
+
+    // Under the movement, the masked child follows the walk: straight.
+    assert(anim_apply_skeletal(state, base, fb, action, 1, walk, 0));
+    assert(state->verts[0] == 200 && state->verts[1] == 0);
+    assert(!anim_apply_skeletal(state, base, fb, NULL, 0, NULL, 0));
+
+    anim_model_state_free(state);
+    anim_cache_free(cache);
+}
+
 int main(void) {
     test_posed_mesh_keeps_stacked_face_offsets();
+    test_skeletal_sequences_skin_models();
     AnimSequenceFrame frames[] = {{.delay = 30}, {.delay = 0}, {.delay = 35}};
     AnimSequence timed = {.frame_count = 3, .frames = frames};
     assert(anim_sequence_game_ticks(NULL) == 0);

@@ -2202,6 +2202,16 @@ static int collect_spawned_npc_model_ids(ViewerState *v, uint32_t *ids,
     return append_encounter_role_model_ids(world, ids, count, max_ids);
 }
 
+// A model's animation state: its labels, face alphas and skeletal weights.
+static AnimModelState *model_entry_anim_state(const ModelEntry *me) {
+    AnimModelState *state = anim_model_state_create_with_faces(
+        me->vertex_skins, me->base_vert_count,
+        me->face_skins, me->face_count, me->face_alphas);
+    anim_model_state_set_skin(state, me->skin_offsets, me->skin_bones,
+                              me->skin_weights);
+    return state;
+}
+
 static void free_npc_anim_states(ViewerState *v) {
     if (!v) return;
     for (int i = 0; i < RC_MAX_NPC_DEFS; i++) {
@@ -2221,9 +2231,7 @@ static void create_npc_anim_states(ViewerState *v) {
     for (int i = 0; npc_defs && i < npc_def_count; i++) {
         ModelEntry *me = model_find(v->npc_models, (uint32_t)npc_defs[i].id);
         if (me && me->loaded && me->vertex_skins && me->base_vert_count > 0) {
-            v->npc_anim_state[i] = anim_model_state_create_with_faces(
-                me->vertex_skins, me->base_vert_count,
-                me->face_skins, me->face_count, me->face_alphas);
+            v->npc_anim_state[i] = model_entry_anim_state(me);
             created++;
         }
     }
@@ -5484,9 +5492,7 @@ static void create_model_anim_states(ModelSet *models,
         ModelEntry *entry = &models->entries[i];
         if (!entry->loaded || !entry->vertex_skins || entry->base_vert_count <= 0)
             continue;
-        (*states_out)[i] = anim_model_state_create_with_faces(
-            entry->vertex_skins, entry->base_vert_count,
-            entry->face_skins, entry->face_count, entry->face_alphas);
+        (*states_out)[i] = model_entry_anim_state(entry);
     }
 }
 
@@ -5548,9 +5554,7 @@ static void create_object_anim_states(ObjectMesh *objects, ModelSet *models,
         if (!entry || !entry->loaded || !entry->vertex_skins
                 || entry->base_vert_count <= 0)
             continue;
-        (*states)[i] = anim_model_state_create_with_faces(
-            entry->vertex_skins, entry->base_vert_count,
-            entry->face_skins, entry->face_count, entry->face_alphas);
+        (*states)[i] = model_entry_anim_state(entry);
     }
 }
 
@@ -10013,13 +10017,26 @@ static AnimSequence *viewer_sequence(AnimCache *cache, int seq_id) {
 // Poses `state` with a primary sequence's frame over a pose frame (either
 // may be -1). While the actor moves (`merge`), the primary's walkmerge
 // labels leave the legs to the pose, as the client does; otherwise the
-// primary alone. 0 when neither has a frame.
+// primary alone. A skeletal primary over a skeletal pose blends by the
+// primary's bone mask instead. 0 when neither has a frame.
 static int apply_actor_frames(AnimCache *cache, AnimModelState *state,
                               const int16_t *base_verts, int pose_seq,
                               int pose_frame, int primary_seq,
                               int primary_frame, int merge) {
     AnimSequence *pose = viewer_sequence(cache, pose_seq);
     AnimSequence *primary = viewer_sequence(cache, primary_seq);
+    if (pose_frame < 0) pose_frame = 0;
+    if (primary_frame < 0) primary_frame = 0;
+    if (primary && primary->clip)
+        return anim_apply_skeletal(
+            state, base_verts, anim_get_framebase(cache, primary->clip->base_id),
+            primary, primary_frame % primary->frame_count,
+            merge && pose && pose->clip ? pose : NULL,
+            pose ? pose_frame % pose->frame_count : 0);
+    if (!primary && pose && pose->clip)
+        return anim_apply_skeletal(
+            state, base_verts, anim_get_framebase(cache, pose->clip->base_id),
+            pose, pose_frame % pose->frame_count, NULL, 0);
     AnimSequenceFrame *sf = pose
         ? &pose->frames[(pose_frame < 0 ? 0 : pose_frame) % pose->frame_count]
         : NULL;
@@ -10046,6 +10063,10 @@ static int apply_actor_frames(AnimCache *cache, AnimModelState *state,
         anim_apply_frame(state, base_verts, &sf->frame, sfb);
         return 1;
     }
+    if (pose && pose->clip)  // a classic primary with nothing to play
+        return anim_apply_skeletal(
+            state, base_verts, anim_get_framebase(cache, pose->clip->base_id),
+            pose, pose_frame % pose->frame_count, NULL, 0);
     return 0;
 }
 
@@ -11079,9 +11100,7 @@ int main(int argc, char **argv) {
         for (int i = 0; npc_defs && i < npc_def_count; i++) {
             ModelEntry *me = model_find(v.npc_models, (uint32_t)npc_defs[i].id);
             if (me && me->loaded && me->vertex_skins && me->base_vert_count > 0) {
-                v.npc_anim_state[i] = anim_model_state_create_with_faces(
-                    me->vertex_skins, me->base_vert_count,
-                    me->face_skins, me->face_count, me->face_alphas);
+                v.npc_anim_state[i] = model_entry_anim_state(me);
                 created++;
             }
         }
@@ -11179,6 +11198,8 @@ int main(int argc, char **argv) {
     const char *exit_frames = getenv("RC_VIEWER_EXIT_FRAMES");
     if (exit_frames) max_frames = atoi(exit_frames);
     const char *screenshot_path = getenv("RC_VIEWER_SCREENSHOT");
+    // Frames to draw before the screenshot (a streamed scene needs a few).
+    int screenshot_frames = env_int("RC_VIEWER_SCREENSHOT_FRAME", 1);
     int screenshot_taken = 0;
     int frame_count = 0;
     double frame_benchmark_started_ms = max_frames > 0
@@ -11445,7 +11466,8 @@ int main(int argc, char **argv) {
         draw_hover_action_label(&v, ui_capture);
         draw_streaming_telemetry_overlay(&v);
         EndDrawing();
-        if (screenshot_path && screenshot_path[0] && !screenshot_taken) {
+        if (screenshot_path && screenshot_path[0] && !screenshot_taken
+                && --screenshot_frames <= 0) {
             Image screenshot = LoadImageFromScreen();
             if (screenshot.data) {
                 ExportImage(screenshot, screenshot_path);
