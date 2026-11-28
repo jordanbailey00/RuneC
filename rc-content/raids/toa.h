@@ -16,7 +16,7 @@
 
 struct RcWorld;
 
-#define TOA_ROOM_NPCS 32
+#define TOA_ROOM_NPCS 96
 #define TOA_MAX_HAZARDS 64
 #define TOA_SQUARE 64
 
@@ -216,7 +216,8 @@ void toa_hit_player(struct RcWorld *world, ToaRaid *raid, int damage);
 void toa_format_duration(char *dst, int cap, RcTick ticks);
 
 // Room modules.
-extern const ToaRoomOps toa_crondis_ops;
+extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops;
 int toa_crondis_register(struct RcWorld *world);
+int toa_zebak_register(struct RcWorld *world);
 
 #endif

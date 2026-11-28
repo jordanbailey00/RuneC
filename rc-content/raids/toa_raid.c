@@ -136,6 +136,7 @@ const ToaRoomDef *toa_room_def(int room) {
 const ToaRoomOps *toa_room_ops(int room) {
     switch (room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
+    case TOA_ZEBAK: return &toa_zebak_ops;
     default: return NULL;
     }
 }
@@ -228,9 +229,13 @@ RcNpc *toa_spawn(RcWorld *world, ToaRaid *raid, int room, int npc_id, int x,
         o.max_hit = def->max_hit * toa_damage_factor(raid, room) / 1000;
         rc_npc_apply_combat_override(npc, &o);
     }
+    // A slot whose NPC is gone is reused: waves and jugs come and go.
     ToaRoom *rm = &raid->rooms[room];
-    if (rm->npc_count < TOA_ROOM_NPCS) {
-        ToaRoomNpc *slot = &rm->npcs[rm->npc_count++];
+    ToaRoomNpc *slot = NULL;
+    for (int i = 0; i < rm->npc_count && !slot; i++)
+        if (!rc_npc_resolve(world, rm->npcs[i].uid)) slot = &rm->npcs[i];
+    if (!slot && rm->npc_count < TOA_ROOM_NPCS) slot = &rm->npcs[rm->npc_count++];
+    if (slot) {
         slot->uid = npc->uid;
         slot->npc_id = (int16_t)npc_id;
         slot->role = (uint8_t)role;
@@ -905,5 +910,6 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
     ok &= raid_register_npc(world, NPC_OSMUMTEN, 2, osmumten_proceed);
     ok &= raid_register_npc(world, NPC_OSMUMTEN_VAULT, 2, osmumten_leave);
     ok &= toa_crondis_register(world);
+    ok &= toa_zebak_register(world);
     return ok;
 }

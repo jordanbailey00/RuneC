@@ -388,6 +388,7 @@ room. Solo only, at one raid level: 150.
 | `toa.h` | rooms, paths, invocation indices, the raid state and room hooks |
 | `toa_raid.c` | the way in, the Nexus doors, starts and completions, the boss crystals and Osmumten, scaling, invocation rules, wipes and leaving |
 | `toa_crondis.c` | Path of Crondis: the palm and water, spear traps, orbs and beams, crocodiles |
+| `toa_zebak.c` | Zebak: split shots, lobs, jugs and pools, waves, boulders and the roar, the enrage |
 
 ### How it is built
 
@@ -464,6 +465,47 @@ From rsprox-analysis/toa/crondis.md (8 visits) and raid_4323.md (rev 241):
 - **Not built**: the trap and orb animations and the beam graphic (content
   cannot play loc animations yet), the raider's fill and pour animations,
   the palm's water bar, "Perfect Crondis".
+
+### Zebak
+
+From rsprox-analysis/toa/zebak.md (8 kills), invocations.md and damage.md:
+
+- **Room**: Zebak (11730, 580 base: 1000 at 150) on (14,28) with his size-9
+  blocker, his tail (11731) on (5,27); they play every sequence together.
+- **Rhythm**: the first basic 8-11 ticks after the crystal; 3-4 basics, the
+  poison lob, 5-6 basics, the boulder lob, basics until the roar 31 after it,
+  none from the roar until 11 after, then again from the 3-4 basics. Basics
+  every 7 ticks, 4 enraged (path tier 0).
+- **Split shot**: magic or ranged (flat odds, [M16]), 16 x the damage factor,
+  landing 8 ticks after the swing; the matching protection prayer blocks it.
+- **Poison lob**: lands 5 after; the five recorded jug tiles; ten acid tiles
+  for the first lob and sixteen for the later ones (counts recorded, tiles
+  drawn). Each landing pools and, with Upset Stomach, spits six more pools in
+  the 5x5 around it the tick after (four of the eight beside it without).
+  The tail attack 5 after the lob; waves 14, 21 and 28 after it.
+- **Waves**: 21 tiles of the row less a 2-tile gap (3 one time in four), a
+  tile a tick; the first set from the south, the second from the north,
+  then alternating (not recorded). They clear pools and carry jugs; a
+  raider ending a tick on one is thrown three tiles on and hit the tick
+  after for 6-10 x the damage factor.
+- **Boulder lob**: the first lob's one fully recorded jug layout, drawn
+  layouts for later ones; 2-3 boulders in the recorded boxes. **Roar** 31
+  after the lob: sweeps 3, 5 and 7 after it knock an unsheltered raider on
+  the island a tile or two and hit them the tick after; a boulder shelters
+  the three tiles east of it. Jugs break on the second sweep (splash 3x3
+  with Upset Stomach, 5x5 without, clearing pools); boulders go 12 after.
+- **Jugs**: Push and Pull roll a jug a tile a tick until blocked; Hit
+  breaks it.
+- **Enrage** at a quarter of his hitpoints (11732), attacking the same tick.
+  **Death**: the room completes; his body and tail stay as their dead forms
+  4 ticks later.
+- **Estimates**: pool damage 1 to 1 + 12 x (factor - 1) (recorded 1 at Entry,
+  1-29 at a capped raid); roar damage 20 x the factor (recorded 22-56 at other
+  levels); the drawn lob tiles above.
+- **Not built**: the poison status from pools, the bloody waves and blood
+  magic (no preset invocation needs them), the water crocodiles (scenery),
+  the rock fall and roar dust graphics, the split shot's two-part flight
+  (drawn as one projectile).
 
 ### Not implemented yet
 
