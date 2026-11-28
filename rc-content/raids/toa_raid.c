@@ -137,6 +137,7 @@ const ToaRoomOps *toa_room_ops(int room) {
     switch (room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
     case TOA_SCABARAS: return &toa_scabaras_ops;
+    case TOA_KEPHRI: return &toa_kephri_ops;
     case TOA_ZEBAK: return &toa_zebak_ops;
     case TOA_APMEKEN: return &toa_apmeken_ops;
     case TOA_BABA: return &toa_baba_ops;
