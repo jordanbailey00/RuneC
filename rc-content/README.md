@@ -387,6 +387,7 @@ room. Solo only, at one raid level: 150.
 | --- | --- |
 | `toa.h` | rooms, paths, invocation indices, the raid state and room hooks |
 | `toa_raid.c` | the way in, the Nexus doors, starts and completions, the boss crystals and Osmumten, scaling, invocation rules, wipes and leaving |
+| `toa_crondis.c` | Path of Crondis: the palm and water, spear traps, orbs and beams, crocodiles |
 
 ### How it is built
 
@@ -434,10 +435,40 @@ room. Solo only, at one raid level: 150.
 - **Leaving**: every exit asks the recorded "Abandon the raid?" and ends in
   the lobby (3359, 9113).
 
+### Path of Crondis
+
+From rsprox-analysis/toa/crondis.md (8 visits) and raid_4323.md (rev 241):
+
+- **Palm**: 175 water solo (rev 241; rev 227 had 200), stage
+  1 + 4 x water / 175 as its form (11700-11704). It stands on (30,30) with
+  its size-5 blocker. A pour gives the container's water: "You empty a lot of
+  water onto the palm!" (100) or "a reasonable amount" (less). Full palm:
+  complete, the far barrier (18, 31..33) becomes non-blocking, every
+  crocodile dies (removed 4 ticks later) and the orbs go.
+- **Water**: two containers (obj 27295) on (30,25) and (34,39); a taken one
+  comes back 25 ticks later while the raider holds none. A waterfall fills
+  the container (100) and is dry for 14 ticks.
+- **Spear traps**: the map's 40 statues, each firing every 10 ticks at its
+  recorded phase from the start + 3; its spear's three tiles are hot on the
+  4th to 6th tick of the firing. **Orbs and beams**: every 5 ticks from the
+  start + 1, orbs on two or three of a lane end's five columns (the twelve
+  recorded sets, weighted by their counts), gone 3 ticks later; their beam
+  reaches row r on the orb + 4 + (r + 1) / 3. A hit is checked on the tile
+  the raider stood on before moving: 4-7 x the damage factor, Defence -6,
+  Agility -3, half the water ("Water spills out of your container."); after
+  a hit that kind misses for 2 ticks.
+- **Crocodiles** (11705, 30 HP, not scaled): one a wave every 46 ticks from a
+  free wall, crawling a tile every 2 ticks from 5 after rising (four straight,
+  three diagonal to the palm), biting it on arrival + 0-2 and every 7
+  (3-5 x the damage factor). They never attack the raider.
+- **Not built**: the trap and orb animations and the beam graphic (content
+  cannot play loc animations yet), the raider's fill and pour animations,
+  the palm's water bar, "Perfect Crondis".
+
 ### Not implemented yet
 
-- Every room's mechanics, the Helpful Spirit's supplies, the Wardens and the
-  vault's loot.
+- Every other room's mechanics, the Helpful Spirit's supplies, the Wardens
+  and the vault's loot.
 - The fades, the ToA HUD and room music; points.
 
 ## 3. Per-module conventions

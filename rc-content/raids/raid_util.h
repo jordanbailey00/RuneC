@@ -51,6 +51,8 @@ int raid_register_npc(struct RcWorld *world, int npc_id, int option,
                       RcInteractionHandlerFn fn);
 int raid_register_item_on_object(struct RcWorld *world, int item_id,
                                  int obj_id, RcInteractionHandlerFn fn);
+int raid_register_item_on_npc(struct RcWorld *world, int item_id, int npc_id,
+                              RcInteractionHandlerFn fn);
 int raid_register_item(struct RcWorld *world, int item_id, int option,
                        RcInteractionHandlerFn fn);
 int raid_register_item_on_item(struct RcWorld *world, int item_id,

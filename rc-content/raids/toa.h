@@ -215,4 +215,8 @@ void toa_hit_player(struct RcWorld *world, ToaRaid *raid, int damage);
 // timing.
 void toa_format_duration(char *dst, int cap, RcTick ticks);
 
+// Room modules.
+extern const ToaRoomOps toa_crondis_ops;
+int toa_crondis_register(struct RcWorld *world);
+
 #endif

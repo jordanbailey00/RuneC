@@ -212,6 +212,12 @@ int raid_register_item_on_object(RcWorld *world, int item_id, int obj_id,
                         obj_id, item_id, fn);
 }
 
+int raid_register_item_on_npc(RcWorld *world, int item_id, int npc_id,
+                              RcInteractionHandlerFn fn) {
+    return register_key(world, RC_INTERACTION_NPC, RC_INTERACTION_USE_ON,
+                        npc_id, item_id, fn);
+}
+
 int raid_register_item(RcWorld *world, int item_id, int option,
                        RcInteractionHandlerFn fn) {
     return register_key(world, RC_INTERACTION_INVENTORY_ITEM,

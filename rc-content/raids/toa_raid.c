@@ -134,8 +134,10 @@ const ToaRoomDef *toa_room_def(int room) {
 }
 
 const ToaRoomOps *toa_room_ops(int room) {
-    (void)room;
-    return NULL;
+    switch (room) {
+    case TOA_CRONDIS: return &toa_crondis_ops;
+    default: return NULL;
+    }
 }
 
 int toa_room_index(const ToaRaid *raid, const ToaRoom *room) {
@@ -902,5 +904,6 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
     ok &= raid_register_object(world, LOC_CRYSTAL_VAULT, 0, vault_crystal);
     ok &= raid_register_npc(world, NPC_OSMUMTEN, 2, osmumten_proceed);
     ok &= raid_register_npc(world, NPC_OSMUMTEN_VAULT, 2, osmumten_leave);
+    ok &= toa_crondis_register(world);
     return ok;
 }
