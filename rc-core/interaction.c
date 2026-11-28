@@ -473,6 +473,7 @@ static int register_handler_in_table(RcInteractionHandlerEntry *entries,
     entry->key = *key;
     entry->fn = fn;
     entry->ctx = ctx;
+    entry->approach_range = 0;
     return 1;
 }
 
@@ -519,6 +520,27 @@ int rc_interaction_find_world_handler(const RcWorld *world,
     if (!world) return -1;
     return find_handler_in_table(world->interaction_handlers,
                                  world->interaction_handler_count, key);
+}
+
+int rc_interaction_set_world_handler_approach(
+    RcWorld *world, const RcInteractionDispatchKey *key, int approach_range) {
+    if (!world || !key || approach_range < 0
+            || approach_range > RC_INTERACTION_MAX_APPROACH_RANGE) {
+        return 0;
+    }
+    for (int i = 0; i < world->interaction_handler_count; i++) {
+        if (keys_equal(&world->interaction_handlers[i].key, key)) {
+            world->interaction_handlers[i].approach_range = approach_range;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int rc_interaction_world_handler_approach(const RcWorld *world,
+                                          const RcInteractionDispatchKey *key) {
+    int index = rc_interaction_find_world_handler(world, key);
+    return index >= 0 ? world->interaction_handlers[index].approach_range : 0;
 }
 
 int rc_interaction_has_specific_world_handler(

@@ -366,7 +366,11 @@ that is unreachable, the nearest reachable tile. The new route always replaces
 the old one, so a click with no route stops the player. Directional steps,
 interaction approach, and combat approach install routes through the same
 atomic admission path; a failed request does not erase a valid route or
-unrelated action.
+unrelated action. A loc op runs from a side of the loc unless content
+registers it as an approach op (OSRS `aploc`,
+`rc_interaction_set_world_handler_approach`): it then runs once the player is
+within that many tiles with line of sight, as the Path of Scabaras's
+stepping stone does from three tiles.
 
 Facing follows OSRS (rsmod; LostCity commit e31a8719). `facing_entity` names
 an actor's face entity: for the player, the NPC it clicked, from the click

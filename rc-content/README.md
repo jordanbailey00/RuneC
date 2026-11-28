@@ -390,6 +390,7 @@ room. Solo only, at one raid level: 150.
 | `toa_crondis.c` | Path of Crondis: the palm and water, spear traps, orbs and beams, crocodiles |
 | `toa_zebak.c` | Zebak: split shots, lobs, jugs and pools, waves, boulders and the roar, the enrage |
 | `toa_apmeken.c` | Path of Apmeken: eight baboon waves, venom, Apmeken's Sight (vents and roof supports) |
+| `toa_scabaras.c` | Path of Scabaras: the four pad puzzles (lights-out, addition, simon-says, obelisks) and the memory game, scarabs, the obelisk pad's rock falls, the crawl hole and stepping stone |
 | `toa_baba.c` | Ba-Ba: her run and attack cycle, rocks and rubble, the shockwave and stomp, the throw and its shields, the two digs and their boulder lanes, baboons and sarcophagi, Jungle Japes |
 
 ### How it is built
@@ -540,6 +541,54 @@ where nothing was recorded (ENCOUNTERS.md section 8). Solo:
 - **Not built**: the counter style always landing its max hit (the defence
   bonuses make it the only one that lands), the shaman's and thrall's
   prayer drains, the fault markers and gas and rubble graphics.
+
+### Path of Scabaras
+
+From rsprox-analysis/toa/scabaras.md (8 visits, one solo), with the wiki
+where nothing was recorded (ENCOUNTERS.md section 4). The room is built on
+arrival: the four pad puzzles shuffled over the west and east sections'
+south and north pads (boards x 20 / 37, z 24 / 36; each pad's floor the 5x7
+x..x+4, z-1..z+5), a barrier (45335) across each section's lanes, the
+17-tile memory wall at x 55, and the memory boards. Solo:
+
+- **Puzzle N**: a pad's puzzle opens the barrier across its own section:
+  the west north pad (29, 26), Puzzle 1; west south (29, 38), 2; east north
+  (44, 26), 3; east south (44, 38), 4. An east pad works once its way in is
+  open (south-east behind Puzzle 1, north-east behind Puzzle 2); before that
+  its plates, tablet and button say "This device won't function yet.".
+- **Lights-out**: eight plates on a ring 2 apart, a random 2-6 lit; arriving
+  on plate k flips k - 1, k and k + 1, the tick after. Flip (op 5, not
+  recorded) flips one plate for a flat 20 (wiki).
+- **Addition**: the recorded 25 numbers; the tablet names 20-45 (wiki;
+  recorded 22-39). Every plate walked counts once, a run's middle tile too,
+  the tick after, with its overlay. Going over (not recorded) is a puzzle
+  hit and the board starts again.
+- **Simon-says**: the button shows five different plates of the diamond's
+  nine, one a tick from the next tick; a step counts on the tile the raider
+  ends a tick on. A wrong plate: the hit the tick after, and the sequence is
+  gone until the button is pushed again.
+- **Obelisks**: six on the pad's edge rows, the south-east one lit from the
+  start; the other five in a random order. Hit (the raider's own attack)
+  lights the next one; any other puts the lit ones out. Rock falls on 7-10
+  random tiles of the pad every 6-8 ticks from the tick after the first hit
+  until it is solved (a puzzle hit, landing 2 later: estimates).
+- **Puzzle hits**: 4-5 times the damage factor (recorded).
+- **Memory**: two boards of 1-9 (south z 24-28, north z 36-40, x 49-53);
+  four pairs matched from the start; one open plate a board, answered the
+  tick after both boards have one: a pair stays with its overlay, a
+  mismatch turns back. The ninth pair opens the wall ("Puzzle 5 has been
+  completed!") and the room completes the tick after.
+- **Scarabs**: a pair, one a lane, on S + 33 and every 27 after while fewer
+  than two are out, from the west edge (the east boxes once all four pads
+  are done); a shot every 4 from 8 tiles (8 max, estimate: every recorded
+  hit was prayed), landing floor((50 + 5d) / 30) later; removed 4 after
+  death and all on completion.
+- **Crossings**: the crawl hole from (28, 28) to (28, 36) or back, 2 ticks;
+  the stepping stone from three tiles (an approach op, 40, 29 / 40, 35),
+  onto it and 2 ticks later over.
+- **Not built**: the "Perfect Scabaras" failure line (no player names), the
+  rock fall and roof graphics (no tile spotanims yet), the crawl and jump
+  animations, the party statue and scarab periods.
 
 ### Ba-Ba
 

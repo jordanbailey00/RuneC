@@ -136,6 +136,7 @@ const ToaRoomDef *toa_room_def(int room) {
 const ToaRoomOps *toa_room_ops(int room) {
     switch (room) {
     case TOA_CRONDIS: return &toa_crondis_ops;
+    case TOA_SCABARAS: return &toa_scabaras_ops;
     case TOA_ZEBAK: return &toa_zebak_ops;
     case TOA_APMEKEN: return &toa_apmeken_ops;
     case TOA_BABA: return &toa_baba_ops;
@@ -926,5 +927,6 @@ int rc_content_tombs_of_amascut_register(RcWorld *world) {
     ok &= toa_crondis_register(world);
     ok &= toa_zebak_register(world);
     ok &= toa_apmeken_register(world);
+    ok &= toa_scabaras_register(world);
     return ok;
 }

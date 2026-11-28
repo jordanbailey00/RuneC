@@ -51,6 +51,13 @@ int  rc_interaction_register_world_handler(
 int  rc_interaction_world_handler_count(const RcWorld *world);
 int  rc_interaction_find_world_handler(
     const RcWorld *world, const RcInteractionDispatchKey *key);
+// An approach op (OSRS aploc): the registered object op runs once the
+// player is within `approach_range` tiles with line of sight, rather than on
+// a side of the loc. 0 restores the op's own reach.
+int  rc_interaction_set_world_handler_approach(
+    RcWorld *world, const RcInteractionDispatchKey *key, int approach_range);
+int  rc_interaction_world_handler_approach(const RcWorld *world,
+                                           const RcInteractionDispatchKey *key);
 int  rc_interaction_has_specific_world_handler(
     const RcWorld *world, const RcInteractionDispatchKey *key);
 int  rc_interaction_install_world_defaults(RcWorld *world);

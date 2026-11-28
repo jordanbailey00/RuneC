@@ -643,7 +643,12 @@ static void process_player_interaction(RcWorld *world, int dispatch_ready) {
                 in_range = p->x == traversal->approach_x
                         && p->y == traversal->approach_y;
             }
-            if (in_range) {
+            if (in_range && range > 1 && !traversal) {
+                // An approach op: within range with line of sight.
+                in_range = rc_has_los(&world->map, p->x, p->y,
+                                      p->interaction.target.tile_x,
+                                      p->interaction.target.tile_y, p->plane);
+            } else if (in_range) {
                 in_range = tile_reaches_object_target(
                     world, &p->interaction.target, p->x, p->y);
                 if (!in_range && traversal
@@ -2466,9 +2471,14 @@ int rc_player_interact_object_placement(RcWorld *world, int obj_id, int x,
         const char *option = def ? def->actions[opt] : "";
         if ((!option || !option[0]) && edge)
             option = edge->action;
+        RcInteractionDispatchKey key = rc_interaction_dispatch_key_any();
+        key.kind = RC_INTERACTION_OBJECT;
+        key.op = rc_interaction_op_from_option(opt);
+        key.definition_id = obj_id;
+        int approach = edge ? 0 : rc_interaction_world_handler_approach(world, &key);
         if (!rc_interaction_begin(&world->player, 0,
                                   rc_interaction_op_from_option(opt),
-                                  option, &target, 1)) {
+                                  option, &target, approach > 1 ? approach : 1)) {
             return 0;
         }
         api_commit_interaction_admission(world);

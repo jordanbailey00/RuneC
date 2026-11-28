@@ -200,6 +200,16 @@ int raid_register_object(RcWorld *world, int obj_id, int option,
                         rc_interaction_op_from_option(option), obj_id, -1, fn);
 }
 
+int raid_register_object_approach(RcWorld *world, int obj_id, int option,
+                                  int range, RcInteractionHandlerFn fn) {
+    if (!raid_register_object(world, obj_id, option, fn)) return 0;
+    RcInteractionDispatchKey key = rc_interaction_dispatch_key_any();
+    key.kind = RC_INTERACTION_OBJECT;
+    key.op = rc_interaction_op_from_option(option);
+    key.definition_id = obj_id;
+    return rc_interaction_set_world_handler_approach(world, &key, range);
+}
+
 int raid_register_npc(RcWorld *world, int npc_id, int option,
                       RcInteractionHandlerFn fn) {
     return register_key(world, RC_INTERACTION_NPC,

@@ -221,9 +221,10 @@ void toa_format_duration(char *dst, int cap, RcTick ticks);
 
 // Room modules.
 extern const ToaRoomOps toa_crondis_ops, toa_zebak_ops, toa_apmeken_ops,
-    toa_baba_ops;
+    toa_baba_ops, toa_scabaras_ops;
 int toa_crondis_register(struct RcWorld *world);
 int toa_zebak_register(struct RcWorld *world);
 int toa_apmeken_register(struct RcWorld *world);
+int toa_scabaras_register(struct RcWorld *world);
 
 #endif

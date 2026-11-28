@@ -47,6 +47,9 @@ bool raid_loc_present(const struct RcWorld *world, int loc_id, int x, int y,
 // Interaction handlers for a definition and a 0-based option.
 int raid_register_object(struct RcWorld *world, int obj_id, int option,
                          RcInteractionHandlerFn fn);
+// An approach op: the handler runs from `range` tiles with line of sight.
+int raid_register_object_approach(struct RcWorld *world, int obj_id, int option,
+                                  int range, RcInteractionHandlerFn fn);
 int raid_register_npc(struct RcWorld *world, int npc_id, int option,
                       RcInteractionHandlerFn fn);
 int raid_register_item_on_object(struct RcWorld *world, int item_id,

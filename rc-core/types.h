@@ -1022,6 +1022,9 @@ typedef struct {
     RcInteractionDispatchKey key;
     RcInteractionHandlerFn fn;
     void *ctx;
+    // An approach op's range (OSRS aploc): an object op runs from this many
+    // tiles with line of sight, not from a side of the loc. 0: its own reach.
+    int approach_range;
 } RcInteractionHandlerEntry;
 
 typedef enum {
